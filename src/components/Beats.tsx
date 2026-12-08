@@ -7,11 +7,11 @@ import type * as React from 'react'
 
 import { inCall } from '@/kit/call.js'
 import { fmtClock, fmtListTime, ms } from '@/kit/util.js'
-import { BEATS, isAway, markBeatsSeen, pendingTotal, sendBeat, useBeats, type BeatDoc, type BeatKind } from '@/lib/beats'
+import { BEATS, isAway, markBeatsSeen, pendingTotal, sendBeat, sentToday, sharedStreak, takeBackBeats, theyJustSent, useBeats, type BeatDoc, type BeatKind } from '@/lib/beats'
 import { firstName, otherMember } from '@/lib/select'
 import type { Chat } from '@/lib/types'
 import { closeModal, get, openModal, useStore } from '@/store'
-import { flyBeat, miniBeat } from './MiniBeat'
+import { flyBeat, liveHearts, miniBeat, sameTime } from './MiniBeat'
 import { closePopover, isPopoverOpen, openPopover, UserAvatar } from './ui'
 
 // ---------------------------------------------------------------------------
@@ -35,6 +35,8 @@ function puff(from: Element, emoji: string) {
   }
 }
 
+const sameShown: Record<string, number> = {}
+
 // Tap to send one; hold to keep sending (a steady heartbeat).
 function KindButton({ c, b, n, fx }: { c: Chat; b: (typeof BEATS)[number]; n?: number; fx: string }) {
   const hold = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({})
@@ -43,6 +45,11 @@ function KindButton({ c, b, n, fx }: { c: Chat; b: (typeof BEATS)[number]; n?: n
     miniBeat(el, b.id)
     flyBeat(el, b.id)
     navigator.vibrate?.(10)
+    const inc = useBeats.getState().incoming[c.id]
+    if (theyJustSent(inc) && Date.now() - (sameShown[c.id] ?? 0) > 10 * 60e3) {
+      sameShown[c.id] = Date.now()
+      setTimeout(() => sameTime(firstName(otherMember(c))), 500)
+    }
     el.classList.remove('pop')
     void el.offsetWidth
     el.classList.add('pop')
@@ -77,8 +84,27 @@ function KindButton({ c, b, n, fx }: { c: Chat; b: (typeof BEATS)[number]; n?: n
 // ---------------------------------------------------------------------------
 // Send panel
 // ---------------------------------------------------------------------------
+function Streak({ out, inc, name }: { out?: BeatDoc | null; inc?: BeatDoc | null; name: string }) {
+  const n = sharedStreak(out, inc)
+  const me = sentToday(out)
+  const them = sentToday(inc)
+  let text: React.ReactNode
+  if (n >= 1 && me && them) text = <><b>{n}-day streak!</b> You both sent one today 🥰</>
+  else if (n >= 1 && me) text = <><b>{n}-day streak.</b> Waiting on {name} to send one today.</>
+  else if (n >= 1) text = <><b>{n}-day streak</b> at risk! Send one today to keep it.</>
+  else if (them) text = <>{name} sent you one today. Send one back to start a <b>streak</b>.</>
+  else text = <>Send each other one every day to build a <b>streak</b>.</>
+  return (
+    <div className={`hb-streak ${n ? '' : 'cold'}`}>
+      <span className="fl">🔥</span>
+      <span>{text}</span>
+    </div>
+  )
+}
+
 function SendPanel({ c }: { c: Chat }) {
   const out = useBeats((s) => s.outgoing[c.id])
+  const inc = useBeats((s) => s.incoming[c.id])
   const other = otherMember(c)
   const name = firstName(other)
   const [note, setNote] = useState('')
@@ -114,6 +140,7 @@ function SendPanel({ c }: { c: Chat }) {
           )}
         </div>
       </div>
+      <Streak out={out} inc={inc} name={name} />
       <div className="hb-kinds">
         {BEATS.map((b) => (
           <KindButton key={b.id} c={c} b={b} n={out?.pending?.[b.id]} fx={fx} />
@@ -160,6 +187,14 @@ function SendPanel({ c }: { c: Chat }) {
           <>
             <b>{waiting}</b> waiting for {name}
             {out?.note ? ' · with a note' : ''}
+            <button
+              className="hb-takeback"
+              onClick={() => {
+                if (confirm(`Take back the ${waiting} waiting for ${name}? They won't see them.`)) void takeBackBeats(c)
+              }}
+            >
+              Take back
+            </button>
           </>
         ) : out?.count ? (
           <>
@@ -646,6 +681,13 @@ function headline(name: string, d: BeatDoc, total: number) {
   return `${name} sent you ${total} heartbeats`
 }
 
+function PopStreak({ chatId, d }: { chatId: string; d: BeatDoc }) {
+  const out = useBeats((s) => s.outgoing[chatId])
+  const n = sharedStreak(out, d)
+  if (!n) return null
+  return <div className="hb-streak-pop">🔥 {n}-day streak{sentToday(out) ? '' : ' · send one back to keep it'}</div>
+}
+
 function rangeText(d: BeatDoc) {
   const log = d.log ?? []
   const a = log.length ? log[0].t : ms(d.since as never)
@@ -810,6 +852,7 @@ export function BeatsPopup({ chatId, from, to, d, variant, preview, onClose }: {
           </div>
         )}
         <Timeline log={d.log} />
+        {!preview && <PopStreak chatId={chatId} d={d} />}
         <p className="hb-meta">
           {rangeText(d)}
           {d.count} all time
@@ -879,6 +922,16 @@ export function BeatsHost() {
       const [chatId, d] = next
       const c = get().chats[chatId]
       if (!c || !d) return
+      const r = get().route
+      const here = r.view === 'chat' && r.id === chatId
+      if (here && !d.note && !(d.away ?? 0)) {
+        const kinds = (d.log ?? []).map((e) => e.k)
+        const list = kinds.length ? kinds : (Array(Math.min(pendingTotal(d), 14)).fill('miss') as BeatKind[])
+        const top = chips(d)
+        liveHearts(list, `💗 ${firstName(otherMember(c))} sent you ${top.map((x) => `${x.n} ${x.n === 1 ? x.one : x.many}`).join(' + ')}`)
+        void markBeatsSeen(chatId, otherMember(c), d).catch(() => {})
+        return
+      }
       setShowing({ chatId, from: otherMember(c), d })
       void markBeatsSeen(chatId, otherMember(c), d).catch(() => {})
     }, 1200)

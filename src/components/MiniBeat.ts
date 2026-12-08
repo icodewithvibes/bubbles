@@ -176,3 +176,78 @@ export function flyBeat(from: Element, kind: BeatKind) {
     )
   }
 }
+
+// ---------------------------------------------------------------------------
+// Live: you're already in their chat when their hearts arrive, so instead of
+// a big popup, the hearts fly out of their photo right into the chat.
+// ---------------------------------------------------------------------------
+export function liveHearts(kinds: BeatKind[], text: string) {
+  const src = document.querySelector('.chat-head .ch-who > :first-child')
+  const area = document.querySelector('.main') ?? document.body
+  if (!src) return
+  const r0 = src.getBoundingClientRect()
+  const ra = area.getBoundingClientRect()
+  const x0 = r0.left + r0.width / 2
+  const y0 = r0.top + r0.height / 2
+  const list = kinds.slice(0, 14)
+  list.forEach((kind, i) => {
+    setTimeout(() => {
+      const el = document.createElement('div')
+      el.className = 'mb-flyer'
+      el.innerHTML = flyer(kind)
+      document.body.appendChild(el)
+      const x1 = ra.left + ra.width * (0.2 + Math.random() * 0.6)
+      const y1 = ra.top + ra.height * (0.3 + Math.random() * 0.35)
+      const cx = (x0 + x1) / 2 + (Math.random() - 0.5) * 160
+      const cy = y0 + 30
+      const frames: Keyframe[] = []
+      for (let k = 0; k <= 12; k++) {
+        const t = k / 12
+        const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1
+        const y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1
+        frames.push({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${0.3 + t * 0.9}) rotate(${Math.sin(t * 9) * 12}deg)`, opacity: k === 0 ? 0 : 1 })
+      }
+      el.animate(frames, { duration: 1000, easing: 'cubic-bezier(.3,0,.4,1)', fill: 'forwards' }).onfinish = () => {
+        el.remove()
+        burstAt(x1, y1, kind)
+      }
+    }, i * 140)
+  })
+  ;(src as HTMLElement).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 400, iterations: Math.min(list.length, 4) })
+  const pill = document.createElement('div')
+  pill.className = 'mb-pill'
+  pill.textContent = text
+  pill.style.left = `${ra.left + ra.width / 2}px`
+  pill.style.top = `${r0.bottom + 44}px`
+  document.body.appendChild(pill)
+  setTimeout(() => pill.remove(), 3600)
+}
+
+// ---------------------------------------------------------------------------
+// Same time! You both sent each other a heartbeat within a minute and a half.
+// Two hearts rush in from each side, bump, and melt into one.
+// ---------------------------------------------------------------------------
+export function sameTime(name: string) {
+  if (document.querySelector('.mb-same')) return
+  const el = document.createElement('div')
+  el.className = 'mb-same'
+  el.innerHTML = `
+    <div class="mb-same-hearts">
+      <svg viewBox="0 0 100 92" class="l"><path d="${HEART}" fill="#ff5c9a"/></svg>
+      <svg viewBox="0 0 100 92" class="r"><path d="${HEART}" fill="#c86bff"/></svg>
+      <svg viewBox="0 0 100 92" class="one"><defs><linearGradient id="mbs" x1="0" x2="1"><stop offset="0" stop-color="#ff5c9a"/><stop offset="1" stop-color="#c86bff"/></linearGradient></defs><path d="${HEART}" fill="url(#mbs)"/><path d="M22 16c-6 2-10 8-9 15" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+    </div>
+    <b>Same time! 💞</b>
+    <span></span>`
+  el.querySelector('span')!.textContent = `You and ${name} were thinking of each other at the same moment.`
+  document.body.appendChild(el)
+  for (let i = 0; i < 16; i++) {
+    setTimeout(() => {
+      const r = el.querySelector('.one')!.getBoundingClientRect()
+      burstAt(r.left + r.width / 2 + (Math.random() - 0.5) * 120, r.top + r.height / 2 + (Math.random() - 0.5) * 80, i % 2 ? 'miss' : 'think')
+    }, 900 + i * 60)
+  }
+  navigator.vibrate?.([30, 60, 30])
+  el.addEventListener('click', () => el.remove())
+  setTimeout(() => el.remove(), 4200)
+}

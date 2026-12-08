@@ -6,6 +6,8 @@ import { deleteField, doc, increment, onSnapshot, serverTimestamp, setDoc, updat
 import { useEffect } from 'react'
 import { create } from 'zustand'
 
+import { ms } from '@/kit/util.js'
+
 import { db } from '@/lib/firebase'
 import { otherMember, presenceOf } from '@/lib/select'
 import type { Chat } from '@/lib/types'
@@ -36,7 +38,28 @@ export interface BeatDoc {
   seenAt?: unknown
   /** Which surprise animation the sender picked ("auto" = surprise me). */
   fx?: string
+  /** Local day (YYYY-MM-DD) of their latest heartbeat, and how many days in a row they've sent one. */
+  day?: string
+  streak?: number
 }
+
+const dayKey = (t = Date.now()) => {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const today = () => dayKey()
+const yesterday = () => dayKey(Date.now() - 864e5)
+
+/** Days in a row you've BOTH sent heartbeats (0 if either of you broke it). */
+export function sharedStreak(a?: BeatDoc | null, b?: BeatDoc | null) {
+  const alive = (d?: BeatDoc | null) => !!d?.day && (d.day === today() || d.day === yesterday()) ? d.streak ?? 0 : 0
+  return Math.min(alive(a), alive(b))
+}
+/** Has this doc's sender sent one today? */
+export const sentToday = (d?: BeatDoc | null) => d?.day === today()
+
+/** Did they send me one in the last 90 seconds? (We're thinking of each other at the same time.) */
+export const theyJustSent = (d?: BeatDoc | null) => !!d?.last && Date.now() - ms(d.last as never) < 90e3
 
 /** Is this person away right now (so taps will wait for them)? */
 export const isAway = (uid: string) => presenceOf(uid) === 'offline' || presenceOf(uid) === 'idle'
@@ -101,7 +124,25 @@ async function flush(chatId: string) {
   if (q.away) data.away = increment(q.away)
   if (q.note !== undefined) data.note = q.note.slice(0, 120)
   if (q.fx) data.fx = q.fx.slice(0, 12)
+  // Streak: one more day if yesterday was the last, same if today already, else start over.
+  const t = today()
+  if (out?.day !== t) {
+    data.day = t
+    data.streak = out?.day === yesterday() ? (out.streak ?? 0) + 1 : 1
+  }
   await setDoc(ref(chatId, me), data, { merge: true })
+}
+
+/** Take back what's still waiting for them (the all-time count stays). */
+export async function takeBackBeats(c: Chat) {
+  const q = queue.get(c.id)
+  if (q) {
+    clearTimeout(q.t)
+    queue.delete(c.id)
+  }
+  const me = get().uid!
+  useBeats.setState((s) => ({ outgoing: { ...s.outgoing, [c.id]: s.outgoing[c.id] ? { ...s.outgoing[c.id]!, pending: {}, log: [], away: 0, note: undefined } : null } }))
+  await updateDoc(ref(c.id, me), { pending: {}, note: deleteField(), log: [], away: 0, fx: deleteField() })
 }
 
 /** They opened the popup: clear what was waiting (the all-time count stays). */

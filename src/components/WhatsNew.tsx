@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.8.0'
+export const APP_VERSION = '2.9.0'
 
 interface Note {
   icon: string
@@ -40,6 +40,18 @@ const NOTES: Note[] = [
     hue: 20,
     title: 'Pick their surprise',
     text: <>Choose what they’ll see: a love jar, heart fireworks, paper planes, bubbles, a garden and more. Tap <b>Preview</b> to watch it first. You can add a little <b>love note</b> too.</>,
+  },
+  {
+    icon: '🔥',
+    hue: 25,
+    title: 'Heartbeat streaks',
+    text: <>Send each other at least one heartbeat every day to grow your <b>streak</b>. Miss a day and it starts over.</>,
+  },
+  {
+    icon: '💞',
+    hue: 300,
+    title: 'Same time!',
+    text: <>If you both send one within a minute of each other, you get a special surprise. Already in the chat? Their hearts fly straight in, no popup.</>,
   },
   {
     icon: '🎮',

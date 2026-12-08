@@ -172,7 +172,9 @@ service cloud.firestore {
         allow create: if signedIn()
           && fromId == me()
           && me() in members()
-          && request.resource.data.keys().hasOnly(['to', 'count', 'pending', 'since', 'last', 'note', 'seen', 'away', 'log', 'seenAt', 'fx'])
+          && request.resource.data.keys().hasOnly(['to', 'count', 'pending', 'since', 'last', 'note', 'seen', 'away', 'log', 'seenAt', 'fx', 'day', 'streak'])
+          && (!('streak' in request.resource.data) || (request.resource.data.streak is int && request.resource.data.streak >= 1 && request.resource.data.streak <= 100000))
+          && (!('day' in request.resource.data) || (request.resource.data.day is string && request.resource.data.day.size() == 10))
           && (!('fx' in request.resource.data) || (request.resource.data.fx is string && request.resource.data.fx.size() <= 12))
           && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
           && request.resource.data.to is string && request.resource.data.to != me() && request.resource.data.to in members()
@@ -181,7 +183,9 @@ service cloud.firestore {
           && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120));
         allow update: if signedIn() && me() in members() && (
           (fromId == me()
-            && changed().hasOnly(['count', 'pending', 'since', 'last', 'note', 'away', 'log', 'fx'])
+            && changed().hasOnly(['count', 'pending', 'since', 'last', 'note', 'away', 'log', 'fx', 'day', 'streak'])
+            && (!('streak' in request.resource.data) || (request.resource.data.streak is int && request.resource.data.streak >= 1 && request.resource.data.streak <= 100000))
+            && (!('day' in request.resource.data) || (request.resource.data.day is string && request.resource.data.day.size() == 10))
             && (!('fx' in request.resource.data) || (request.resource.data.fx is string && request.resource.data.fx.size() <= 12))
             && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
             && request.resource.data.count is int
