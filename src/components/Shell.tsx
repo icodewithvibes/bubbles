@@ -16,6 +16,7 @@ import { N, enableNotifications, markRead, setStatus, toggleMute } from '@/servi
 import { set, useStore } from '@/store'
 import { openCompose, openSettings, pickAvatar } from './Dialogs'
 import { usePeek } from './Peek'
+import { togglePin, useLocal } from '@/lib/local'
 import { Avatar, ChatAvatar, Ic, Logo, Moon, openMenu } from './ui'
 
 const pref = (k: string, d: string) => {
@@ -76,6 +77,8 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
   const typing = typers(c)
   const lm = c.lastMessage
   const peek = usePeek(c)
+  const pinned = useLocal((s) => s.pins.includes(c.id))
+  const draft = useLocal((s) => s.drafts[c.id])
   return (
     <>
     <a
@@ -86,6 +89,7 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
         e.preventDefault()
         openMenu(
           [
+            { id: 'pin', label: pinned ? 'Unpin' : 'Pin', icon: <Ic name="pin" />, run: () => togglePin(c.id) },
             { id: 'read', label: 'Mark as Read', icon: <Ic name="check" />, run: () => void markRead(c) },
             { id: 'mute', label: isMuted(c) ? 'Show Alerts' : 'Hide Alerts', icon: <Ic name={isMuted(c) ? 'bell' : 'bellOff'} />, run: () => toggleMute(c) },
           ],
@@ -99,6 +103,11 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
       <span className="cr-body">
         <span className="cr-top">
           <span className="cr-name">{chatTitle(c)}</span>
+          {pinned && (
+            <span className="cr-pin" title="Pinned">
+              <Ic name="pin" />
+            </span>
+          )}
           {isMuted(c) && (
             <span className="cr-muted" title="Alerts hidden">
               <Ic name="bellOff" />
@@ -115,6 +124,10 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
                 <b />
               </i>{' '}
               typing…
+            </>
+          ) : draft && !active ? (
+            <>
+              <b className="cr-draft">Draft:</b> {draft}
             </>
           ) : (
             previewText(c)
@@ -133,7 +146,15 @@ function ChatList() {
   const q = search.trim().toLowerCase()
   const pending = incoming().length
   const activeId = route.view === 'chat' ? route.id : null
+  const pins = useLocal((s) => s.pins)
   let chats = sortedChats().filter((c) => c.lastMessage || c.type === 'group' || c.id === activeId)
+  if (pins.length) {
+    const rank = (id: string) => {
+      const i = pins.indexOf(id)
+      return i === -1 ? Infinity : i
+    }
+    chats = [...chats].sort((a, b) => rank(a.id) - rank(b.id))
+  }
   if (q) chats = chats.filter((c) => chatTitle(c).toLowerCase().includes(q) || (c.lastMessage?.text ?? '').toLowerCase().includes(q))
   const friendsActive = route.view === 'friends' || route.view === 'home'
   return (

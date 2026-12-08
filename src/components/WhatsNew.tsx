@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.3.0'
+export const APP_VERSION = '2.4.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,17 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '📌',
+    title: 'Pins, drafts & shortcuts',
+    text: (
+      <>
+        Right-click a chat to <b>Pin</b> it. Unsent messages save as <b>drafts</b>. Press <b>Ctrl+K</b> to jump to any chat, <b>Forward</b> messages, and swipe a message right to reply.
+      </>
+    ),
+    wide: true,
+    hue: 200,
+  },
   {
     icon: '🎨',
     title: 'Themes for the whole app',

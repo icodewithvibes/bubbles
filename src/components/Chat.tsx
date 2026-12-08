@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { startCall } from '@/kit/call.js'
@@ -5,6 +6,7 @@ import { compressImage, fmtListTime, fmtStamp, isEmojiOnly, ms } from '@/kit/uti
 import {
   byName,
   chatTitle,
+  msgLabel,
   dndActive,
   firstName,
   isGif,
@@ -35,6 +37,8 @@ import {
   unsend,
 } from '@/services/session'
 import { get, openModal, closeModal, set, toast, useStore } from '@/store'
+import { draftFor, setDraft } from '@/lib/local'
+import { openForward } from './Forward'
 import { openAddPeople, openLightbox, openProfile } from './Dialogs'
 import { themeHasBackdrop, WallLayers } from '@/themes'
 import { EffectPicker, effectLabel, fxSeen, isBubbleEffect, isScreenEffect, markFxSeen, playScreenEffect, type EffectId } from './Effects'
@@ -73,7 +77,7 @@ function startEdit(m: Message) {
   composerApi.setText(m.text)
 }
 function startReply(m: Message) {
-  set({ replyTo: { id: m.id, senderId: m.senderId, text: (m.text || '').slice(0, 140) }, editing: null })
+  set({ replyTo: { id: m.id, senderId: m.senderId, text: (m.text || msgLabel(m)).slice(0, 140) }, editing: null })
   composerApi.focus()
 }
 
@@ -136,12 +140,69 @@ function openMsgMenu(m: Message, anchor: Element, at?: { x: number; y: number })
       mine && !m.image && !m.media && !m.sticker && { id: 'edit', label: 'Edit', icon: <Ic name="pencil" />, run: () => startEdit(m) },
       !!m.effect && m.effect !== 'invisible' && { id: 'replay', label: `Replay ${effectLabel(m.effect)}`, icon: <span>✨</span>, run: () => replayEffect(m) },
       !!m.text && { id: 'copy', label: 'Copy Text', icon: <Ic name="copy" />, run: () => void navigator.clipboard.writeText(m.text).then(() => toast('Copied')) },
+      { id: 'forward', label: 'Forward…', icon: <Ic name="forward" />, run: () => openForward(m) },
       mine && '-',
       mine && { id: 'unsend', label: 'Unsend', icon: <Ic name="trash" />, danger: true, run: () => unsend(m) },
     ],
     anchor,
     at ? { place: 'point', at } : { place: 'bottom' },
   )
+}
+
+const fullTime = (m: Message) => {
+  const t = ms(m.createdAt)
+  return t ? new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : undefined
+}
+
+/**
+ * iMessage: drag a message to the right with your finger to reply. The row
+ * follows the finger (with resistance) and snaps back; past the threshold it
+ * opens a reply. Vertical scrolling is untouched (touch-action: pan-y).
+ */
+function swipeToReply(m: Message) {
+  let x0 = 0
+  let y0 = 0
+  let el: HTMLElement | null = null
+  let active = false
+  const reset = () => {
+    if (!el) return
+    el.style.transition = 'transform .2s ease'
+    el.style.transform = ''
+    el.classList.remove('swipe-ready')
+    el = null
+    active = false
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== 'touch') return
+      x0 = e.clientX
+      y0 = e.clientY
+      el = e.currentTarget.querySelector('.msg-col') as HTMLElement | null
+      active = false
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!el || e.pointerType !== 'touch') return
+      const dx = e.clientX - x0
+      const dy = e.clientY - y0
+      if (!active) {
+        if (Math.abs(dy) > 12) return reset()
+        if (dx < 10) return
+        active = true
+      }
+      const d = Math.min(90, dx * 0.6)
+      el.style.transition = 'none'
+      el.style.transform = `translateX(${Math.max(0, d)}px)`
+      el.classList.toggle('swipe-ready', d > 55)
+    },
+    onPointerUp: () => {
+      if (el?.classList.contains('swipe-ready')) {
+        navigator.vibrate?.(10)
+        startReply(m)
+      }
+      reset()
+    },
+    onPointerCancel: reset,
+  }
 }
 
 // ============================================================================
@@ -187,6 +248,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }:
         e.preventDefault()
         openMsgMenu(m, e.currentTarget, { x: e.clientX, y: e.clientY })
       }}
+      {...swipeToReply(m)}
     >
       {showAvatar && (
         <div className="msg-av">
@@ -216,6 +278,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }:
         )}
         <div
           className={`msg-content ${jumbo ? 'is-jumbo' : ''}`}
+          title={m.pending ? undefined : fullTime(m)}
           onDoubleClick={(e) => {
             if ((e.target as Element).closest('a, button')) return
             window.getSelection()?.removeAllRanges()
@@ -399,6 +462,7 @@ function Messages({ c }: { c: Chat }) {
   const older = useRef<{ h: number; top: number } | null>(null)
   const lastKey = useRef<string | undefined>(undefined)
   const [jump, setJump] = useState(false)
+  const seenUpTo = useRef<string | undefined>(undefined)
   const history = useStore((s) => s.history)
   const jumpTarget = useStore((s) => s.jumpTarget)
   // Scrolled a screen or more up from the newest message: offer time travel.
@@ -456,7 +520,11 @@ function Messages({ c }: { c: Chat }) {
     if (msgs.length) first.current = false
     lastKey.current = newLast
     stick.current = near()
+    if (stick.current) seenUpTo.current = newLast
   }, [msgs, near, jumpTarget, history])
+  const uidNow = useStore((s) => s.uid)
+  const seenIdx = seenUpTo.current ? msgs.findIndex((x) => x.id === seenUpTo.current) : -1
+  const newCount = jump && seenIdx >= 0 ? msgs.slice(seenIdx + 1).filter((x) => x.senderId !== uidNow && !x.system).length : 0
 
   return (
     <div className="chat-body">
@@ -467,7 +535,10 @@ function Messages({ c }: { c: Chat }) {
         onScroll={() => {
           const el = ref.current!
           stick.current = near()
-          if (stick.current) setJump(false)
+          if (stick.current) {
+            setJump(false)
+            seenUpTo.current = msgs.at(-1)?.id
+          }
           if (el.scrollTop < 300 && hasMore && !older.current) {
             older.current = { h: el.scrollHeight, top: el.scrollTop }
             loadOlder()
@@ -519,7 +590,7 @@ function Messages({ c }: { c: Chat }) {
               setJump(false)
             }}
           >
-            <Ic name="down" /> New messages
+            <Ic name="down" /> {newCount > 1 ? `${newCount} new messages` : newCount === 1 ? '1 new message' : 'New messages'}
           </button>
         )
       )}
@@ -632,8 +703,12 @@ function DndNotice({ c }: { c: Chat }) {
 function Composer({ c }: { c: Chat }) {
   const editing = useStore((s) => s.editing)
   const replyTo = useStore((s) => s.replyTo)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => draftFor(c.id))
   const ta = useRef<HTMLTextAreaElement>(null)
+  // Unsent text is kept per conversation (not while editing an old message).
+  useEffect(() => {
+    if (!editing) setDraft(c.id, text)
+  }, [c.id, text, editing])
   const file = useRef<HTMLInputElement>(null)
   const dm = c.type === 'dm'
 
@@ -784,7 +859,7 @@ function Composer({ c }: { c: Chat }) {
                 cancel()
               } else if (e.key === 'ArrowUp' && !text) {
                 // Discord: ↑ in an empty box edits your last message.
-                const last = [...get().msgs].reverse().find((m) => m.senderId === get().uid && !m.system && !m.deleted && !m.image)
+                const last = [...get().msgs].reverse().find((m) => m.senderId === get().uid && !m.system && !m.deleted && !m.image && !m.media && !m.sticker && !!m.text)
                 if (last) {
                   e.preventDefault()
                   startEdit(last)

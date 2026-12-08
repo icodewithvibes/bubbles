@@ -55,6 +55,7 @@ import {
 } from '@/lib/select'
 import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
 import { get, initialState, set, toast } from '@/store'
+import { flushDrafts } from '@/lib/local'
 
 const userRef = (uid: string) => doc(db, 'users', uid)
 const chatRef = (id: string) => doc(db, 'chats', id)
@@ -210,6 +211,7 @@ async function onAuth(u: User | null) {
 export function boot() {
   N.registerSW()
   watchForUpdates()
+  announceUpdate()
   onAuthStateChanged(auth, onAuth)
   window.addEventListener('hashchange', route)
   document.addEventListener('visibilitychange', onVisibility)
@@ -872,15 +874,59 @@ let deployedAt: string | null = null
 let updateFound = false
 
 function reloadWhenIdle() {
-  const typing = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].some(
-    (el) => el.offsetParent && el.type !== 'checkbox' && el.value.trim(),
+  // A hidden tab reloads right away: nobody is looking at it.
+  const hidden = document.visibilityState === 'hidden'
+  // The message box is safe (drafts are saved per chat). Other boxes, editing an
+  // old message, dialogs, menus, recording and calls still wait.
+  const typingElsewhere = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].some(
+    (el) => el.offsetParent && el.type !== 'checkbox' && el.type !== 'file' && el.value.trim() && !el.closest('.composer'),
   )
-  if (typing || inCall() || get().modal || document.querySelector('.popover, .fx-picker, .rec-bar')) return
+  const busy =
+    inCall() || !!get().editing || document.querySelector('.rec-bar, .camera-modal, .upload-row') ||
+    (!hidden && (typingElsewhere || get().modal || document.querySelector('.popover, .fx-picker')))
+  if (busy) return
+  flushDrafts()
+  try {
+    sessionStorage.setItem('bubbles.justUpdated', '1')
+  } catch {
+    /* private mode */
+  }
   location.reload()
+}
+
+/** After an auto-update reload, say so once. */
+export function announceUpdate() {
+  try {
+    if (sessionStorage.getItem('bubbles.justUpdated')) {
+      sessionStorage.removeItem('bubbles.justUpdated')
+      setTimeout(() => toast('Bubbles updated to the latest version ✨'), 1200)
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+async function deployedBuild(): Promise<string | null> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    return ((await res.json()) as { build?: string }).build ?? null
+  } catch {
+    return null
+  }
 }
 
 async function checkForUpdate() {
   if (updateFound) return reloadWhenIdle()
+  const build = await deployedBuild()
+  if (build) {
+    if (build !== __BUILD_ID__) {
+      updateFound = true
+      // Give the deploy a moment to reach every CDN edge before loading the new files.
+      setTimeout(reloadWhenIdle, 15e3)
+    }
+    return
+  }
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}index.html`, { method: 'HEAD', cache: 'no-store' })
     const stamp = res.ok && (res.headers.get('last-modified') || res.headers.get('etag'))
@@ -899,7 +945,8 @@ async function checkForUpdate() {
 export function watchForUpdates() {
   if (import.meta.env.DEV) return
   void checkForUpdate()
-  setInterval(checkForUpdate, 60e3)
+  setInterval(checkForUpdate, 45e3)
+  addEventListener('online', () => void checkForUpdate())
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkForUpdate())
 }
 

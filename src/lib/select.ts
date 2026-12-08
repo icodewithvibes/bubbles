@@ -1,7 +1,7 @@
 // Pure lookups over the store, ported 1:1 from v1's helpers.
 import { fmtAgo, fmtClock, ms } from '@/kit/util.js'
 import { get } from '@/store'
-import type { Chat, Presence, Rel, UserProfile } from './types'
+import type { Chat, Message, Presence, Rel, UserProfile } from './types'
 
 export const TYPING_TTL = 6000
 export const OFFLINE_AFTER = 7 * 60e3
@@ -93,3 +93,13 @@ export function previewText(c: Chat) {
 }
 
 export const isGif = (src?: string) => /^data:image\/gif|\.gif(\?|$)/i.test(src ?? '')
+
+/** Short label for a message without text (reply previews, peek, forwards). */
+export function msgLabel(m: Message) {
+  if (m.sticker) return 'Sticker'
+  const k = m.media?.kind
+  if (k === 'audio') return '🎤 Voice message'
+  if (k === 'video') return '🎬 Video'
+  if (m.image && isGif(m.image)) return 'GIF'
+  return '📷 Photo'
+}
