@@ -189,6 +189,12 @@ service cloud.firestore {
             && request.resource.data.count <= resource.data.count + 60
             && request.resource.data.pending is map && request.resource.data.pending.size() <= 6
             && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120)))
+          // The sender takes back what's still waiting (the all-time count stays).
+          || (fromId == me()
+            && changed().hasOnly(['pending', 'note', 'log', 'away', 'fx'])
+            && request.resource.data.pending is map && request.resource.data.pending.size() == 0
+            && !('note' in request.resource.data)
+            && !('fx' in request.resource.data))
           || (me() == resource.data.to
             && changed().hasOnly(['seen', 'pending', 'note', 'log', 'away', 'seenAt', 'fx'])
             && request.resource.data.pending.size() == 0
