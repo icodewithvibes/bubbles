@@ -34,6 +34,8 @@ export interface BeatDoc {
   log?: { t: number; k: BeatKind }[]
   /** When they last opened them. */
   seenAt?: unknown
+  /** Which surprise animation the sender picked ("auto" = surprise me). */
+  fx?: string
 }
 
 /** Is this person away right now (so taps will wait for them)? */
@@ -57,16 +59,18 @@ interface Batch {
   log: { t: number; k: BeatKind }[]
   away: number
   note?: string
+  fx?: string
   t: ReturnType<typeof setTimeout>
 }
 const queue = new Map<string, Batch>()
 
-export function sendBeat(c: Chat, kind: BeatKind, note?: string) {
+export function sendBeat(c: Chat, kind: BeatKind, note?: string, fx?: string) {
   const q: Batch = queue.get(c.id) ?? { c, kinds: {}, log: [], away: 0, t: 0 as unknown as ReturnType<typeof setTimeout> }
   q.kinds[kind] = (q.kinds[kind] ?? 0) + 1
   q.log.push({ t: Date.now(), k: kind })
   if (isAway(otherMember(c))) q.away++
   if (note !== undefined) q.note = note
+  if (fx) q.fx = fx
   clearTimeout(q.t)
   // Big bursts (holding the button) go out in chunks the rules allow.
   q.t = setTimeout(() => flush(c.id), note !== undefined || q.log.length >= 50 ? 0 : 700)
@@ -96,13 +100,14 @@ async function flush(chatId: string) {
   if (wasEmpty) data.since = serverTimestamp()
   if (q.away) data.away = increment(q.away)
   if (q.note !== undefined) data.note = q.note.slice(0, 120)
+  if (q.fx) data.fx = q.fx.slice(0, 12)
   await setDoc(ref(chatId, me), data, { merge: true })
 }
 
 /** They opened the popup: clear what was waiting (the all-time count stays). */
 export async function markBeatsSeen(chatId: string, from: string, d: BeatDoc) {
   useBeats.setState((s) => ({ dismissed: { ...s.dismissed, [chatId]: d.count } }))
-  await updateDoc(ref(chatId, from), { seen: d.count, pending: {}, note: deleteField(), log: [], away: 0, seenAt: serverTimestamp() })
+  await updateDoc(ref(chatId, from), { seen: d.count, pending: {}, note: deleteField(), fx: deleteField(), log: [], away: 0, seenAt: serverTimestamp() })
 }
 
 /** Keep one listener per DM for each direction. Mounted once in the app shell. */

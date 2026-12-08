@@ -84,3 +84,95 @@ export function miniBeat(from: Element, kind: BeatKind) {
   document.body.appendChild(el)
   setTimeout(() => el.remove(), 1900)
 }
+
+// ---------------------------------------------------------------------------
+// The flight: a little winged heart leaves your finger and flies, in a soft
+// arc, into their profile picture in the chat header, which squishes and
+// sparkles when it lands.
+// ---------------------------------------------------------------------------
+const FLY_COLOR: Record<BeatKind, [string, string]> = {
+  miss: ['#ffd1e3', '#ff3d84'],
+  hug: ['#ffe2b8', '#ff8a3d'],
+  kiss: ['#ffc2d6', '#e0105a'],
+  think: ['#e6dcff', '#8f6bff'],
+  night: ['#e6dcff', '#6b7cff'],
+}
+let lastFly = 0
+let flyN = 0
+
+function flyer(kind: BeatKind) {
+  const [a, b] = FLY_COLOR[kind]
+  const id = `mbf${flyN++ % 20}`
+  return `<svg viewBox="0 0 100 90" class="mb-art">
+    <defs><radialGradient id="${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs>
+    <g class="mb-wing mb-wl" style="transform-origin:34px 40px"><path d="M34 40C16 18 2 28 8 40C0 46 14 56 30 48Z" fill="#fff" stroke="${a}" stroke-width="2"/></g>
+    <g class="mb-wing mb-wr" style="transform-origin:66px 40px"><path d="M66 40C84 18 98 28 92 40C100 46 86 56 70 48Z" fill="#fff" stroke="${a}" stroke-width="2"/></g>
+    <path d="${HEART}" transform="translate(28 22) scale(.44)" fill="url(#${id})"/>
+    <path d="M38 30c-3 1-5 4-5 7" stroke="#fff" stroke-opacity=".85" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    ${face(50, 41, 0.62)}
+  </svg>`
+}
+
+function burstAt(x: number, y: number, kind: BeatKind) {
+  const [a, b] = FLY_COLOR[kind]
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('div')
+    p.className = 'mb-land'
+    const ang = (i / 8) * Math.PI * 2
+    p.style.left = `${x}px`
+    p.style.top = `${y}px`
+    p.style.setProperty('--x', `${Math.cos(ang) * 34}px`)
+    p.style.setProperty('--y', `${Math.sin(ang) * 34}px`)
+    p.style.background = i % 2 ? a : b
+    document.body.appendChild(p)
+    setTimeout(() => p.remove(), 800)
+  }
+  const ring = document.createElement('div')
+  ring.className = 'mb-ring'
+  ring.style.left = `${x}px`
+  ring.style.top = `${y}px`
+  ring.style.borderColor = b
+  document.body.appendChild(ring)
+  setTimeout(() => ring.remove(), 700)
+}
+
+/** Fly a heart from an element to their photo in the chat header (if it's on screen). */
+export function flyBeat(from: Element, kind: BeatKind) {
+  const now = performance.now()
+  if (now - lastFly < 110 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  lastFly = now
+  const target = document.querySelector('.chat-head .ch-who > :first-child')
+  if (!target) return
+  const r0 = from.getBoundingClientRect()
+  const r1 = target.getBoundingClientRect()
+  const x0 = r0.left + r0.width / 2
+  const y0 = r0.top + r0.height / 2
+  const x1 = r1.left + r1.width / 2
+  const y1 = r1.top + r1.height / 2
+  // A control point off to one side makes each flight a different arc.
+  const side = Math.random() < 0.5 ? -1 : 1
+  const cx = (x0 + x1) / 2 + side * (60 + Math.random() * 90)
+  const cy = Math.min(y0, y1) - 40 - Math.random() * 60
+  const el = document.createElement('div')
+  el.className = 'mb-flyer'
+  el.innerHTML = flyer(kind)
+  document.body.appendChild(el)
+  const frames: Keyframe[] = []
+  const N = 14
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1
+    const y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1
+    const s = i === 0 ? 0.3 : t < 0.2 ? 1.15 : 1 - t * 0.55
+    frames.push({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s}) rotate(${Math.sin(t * Math.PI * 3) * 14 * side}deg)`, opacity: i === 0 ? 0 : 1 })
+  }
+  const anim = el.animate(frames, { duration: 900 + Math.random() * 250, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' })
+  anim.onfinish = () => {
+    el.remove()
+    burstAt(x1, y1, kind)
+    ;(target as HTMLElement).animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.28, .82)' }, { transform: 'scale(.9, 1.12)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }],
+      { duration: 520, easing: 'ease-out' },
+    )
+  }
+}

@@ -10,8 +10,8 @@ import { fmtClock, fmtListTime, ms } from '@/kit/util.js'
 import { BEATS, isAway, markBeatsSeen, pendingTotal, sendBeat, useBeats, type BeatDoc, type BeatKind } from '@/lib/beats'
 import { firstName, otherMember } from '@/lib/select'
 import type { Chat } from '@/lib/types'
-import { get, useStore } from '@/store'
-import { miniBeat } from './MiniBeat'
+import { closeModal, get, openModal, useStore } from '@/store'
+import { flyBeat, miniBeat } from './MiniBeat'
 import { closePopover, isPopoverOpen, openPopover, UserAvatar } from './ui'
 
 // ---------------------------------------------------------------------------
@@ -36,11 +36,13 @@ function puff(from: Element, emoji: string) {
 }
 
 // Tap to send one; hold to keep sending (a steady heartbeat).
-function KindButton({ c, b, n }: { c: Chat; b: (typeof BEATS)[number]; n?: number }) {
+function KindButton({ c, b, n, fx }: { c: Chat; b: (typeof BEATS)[number]; n?: number; fx: string }) {
   const hold = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({})
   const fire = (el: HTMLElement) => {
-    sendBeat(c, b.id)
+    sendBeat(c, b.id, undefined, fx)
     miniBeat(el, b.id)
+    flyBeat(el, b.id)
+    navigator.vibrate?.(10)
     el.classList.remove('pop')
     void el.offsetWidth
     el.classList.add('pop')
@@ -85,6 +87,20 @@ function SendPanel({ c }: { c: Chat }) {
   useStore((s) => s.tick)
   useStore((s) => s.users)
   const away = isAway(other)
+  const fxKey = `bubbles.beatFx.${c.id}`
+  const [fx, setFx] = useState(() => localStorage.getItem(fxKey) || 'auto')
+  const pickFx = (v: string) => {
+    setFx(v)
+    localStorage.setItem(fxKey, v)
+  }
+  const preview = () => {
+    const now = Date.now()
+    const pending = out?.pending && pendingTotal(out) ? out.pending : { miss: 7, hug: 2 }
+    const n = Object.values(pending).reduce((a, b) => a + (b ?? 0), 0)
+    const d: BeatDoc = { to: other, count: n, pending, away: away ? n : 0, fx, log: Array.from({ length: Math.min(n, 20) }, (_, i) => ({ t: now - (n - i) * 900e3, k: 'miss' as BeatKind })) }
+    closePopover()
+    openModal(<BeatsPopup chatId={c.id} from={get().uid ?? ''} to={other} d={d} preview onClose={closeModal} />)
+  }
   return (
     <div className="hb-panel">
       <div className="hb-head">
@@ -100,8 +116,22 @@ function SendPanel({ c }: { c: Chat }) {
       </div>
       <div className="hb-kinds">
         {BEATS.map((b) => (
-          <KindButton key={b.id} c={c} b={b} n={out?.pending?.[b.id]} />
+          <KindButton key={b.id} c={c} b={b} n={out?.pending?.[b.id]} fx={fx} />
         ))}
+      </div>
+      <div className="hb-fx">
+        <div className="hb-fx-head">
+          <span>What {name} will see</span>
+          <button onClick={preview}>👀 Preview</button>
+        </div>
+        <div className="hb-fx-row">
+          {FX.map((o) => (
+            <button key={o.id} className={fx === o.id ? 'on' : ''} onClick={() => pickFx(o.id)} title={o.label}>
+              <i>{o.icon}</i>
+              <small>{o.label}</small>
+            </button>
+          ))}
+        </div>
       </div>
       {writing ? (
         <form
@@ -376,6 +406,20 @@ function Letter({ note }: { note: string }) {
 }
 
 const when = (t: number) => (fmtListTime(t) === fmtClock(t) ? fmtClock(t) : `${fmtListTime(t)} ${fmtClock(t)}`)
+// ---------- v2.8: shared twinkles ----------
+function Twinkles() {
+  const list = useMemo(() => Array.from({ length: 22 }, () => ({ x: Math.random() * 100, y: Math.random() * 70, s: 6 + Math.random() * 12, d: Math.random() * 3, dur: 1.6 + Math.random() * 1.8 })), [])
+  return (
+    <div className="hb-scene hb-twinkles" aria-hidden>
+      {list.map((t, i) => (
+        <svg key={i} viewBox="0 0 20 20" style={{ left: `${t.x}%`, top: `${t.y}%`, width: t.s, animationDelay: `${t.d}s`, animationDuration: `${t.dur}s` }}>
+          <path d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8 Z" fill={i % 3 ? '#fff' : '#ffd1e3'} />
+        </svg>
+      ))}
+    </div>
+  )
+}
+
 // ---------- v2.7 scenes ----------
 const heartPt = (t: number) => ({ x: 16 * Math.sin(t) ** 3, y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) })
 
@@ -417,8 +461,12 @@ function Jar({ count }: SceneProps) {
         </g>
         <path d="M140 100 Q130 110 130 130 L130 270 Q130 292 152 292 L248 292 Q270 292 270 270 L270 130 Q270 110 260 100 Z" fill="url(#hb-glass)" stroke="#fff" strokeOpacity=".7" strokeWidth="3" />
         <path d="M142 130 L142 262" stroke="#fff" strokeOpacity=".5" strokeWidth="5" strokeLinecap="round" />
-        <rect x="134" y="74" width="132" height="28" rx="7" fill="#ff8fb8" stroke="#fff" strokeOpacity=".6" strokeWidth="2" />
-        <path d="M134 84 H266 M134 92 H266" stroke="#e0245e" strokeOpacity=".35" strokeWidth="2" />
+        <g className="hb-jar-lid" style={{ animationDelay: `${0.6 + n * 0.09 + 0.5}s` }}>
+          <rect x="134" y="74" width="132" height="28" rx="7" fill="#ff8fb8" stroke="#fff" strokeOpacity=".6" strokeWidth="2" />
+          <path d="M134 84 H266 M134 92 H266" stroke="#e0245e" strokeOpacity=".35" strokeWidth="2" />
+          <path d={HEART} transform="translate(191 80) scale(.18)" fill="#fff" />
+        </g>
+        <path className="hb-jar-shine" d="M150 120 L150 250" stroke="#fff" strokeWidth="10" strokeLinecap="round" style={{ animationDelay: `${0.6 + n * 0.09 + 1}s` }} />
         <g className="hb-jar-tag">
           <path d="M240 150 L272 150 L282 166 L272 182 L240 182 Z" fill="#fff6e0" stroke="#d9a441" strokeWidth="1.5" />
           <circle cx="273" cy="166" r="2.5" fill="#d9a441" />
@@ -441,8 +489,15 @@ function Planes(_: SceneProps) {
     <div className="hb-scene s-planes">
       <div className="hb-sky">
         <svg viewBox="0 0 400 280" className="hb-trails">
+          <defs>
+            {paths.map((d, i) => (
+              <mask key={i} id={`hb-tm${i}`} maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="280">
+                <path d={d} pathLength={100} className="hb-trail-mask" style={{ animationDelay: `${0.3 + i * 0.9}s` }} />
+              </mask>
+            ))}
+          </defs>
           {paths.map((d, i) => (
-            <path key={i} d={d} className="hb-trail" style={{ animationDelay: `${0.3 + i * 0.9}s` }} />
+            <path key={i} d={d} className="hb-trail" mask={`url(#hb-tm${i})`} />
           ))}
         </svg>
         {paths.map((d, i) => (
@@ -554,6 +609,9 @@ function Garden(_: SceneProps) {
             </g>
           )
         })}
+        {Array.from({ length: 10 }, (_, i) => (
+          <ellipse key={`p${i}`} className="hb-petal" cx={20 + i * 40} cy={-10} rx="4" ry="2.6" fill={['#ff8fb8', '#ffd1e3', '#c86bff'][i % 3]} style={{ animationDelay: `${2 + i * 0.7}s`, animationDuration: `${5 + (i % 4)}s` }} />
+        ))}
         {[0, 1].map((i) => (
           <g key={i} className={`hb-bfly b${i}`}>
             <path d="M0 0 C-8 -10 -14 -2 -10 4 C-6 8 -2 4 0 0 C2 4 6 8 10 4 C14 -2 8 -10 0 0Z" fill={i ? '#ffd23f' : '#4dc3ff'} className="hb-wing" />
@@ -607,7 +665,7 @@ function Timeline({ log }: { log?: { t: number; k: BeatKind }[] }) {
   const a = log[0].t
   const b = log[log.length - 1].t
   const span = Math.max(b - a, 60e3)
-  const icon = Object.fromEntries(BEATS.map((x) => [x.id, x.emoji]))
+  const icon: Record<string, string> = { night: '💗', ...Object.fromEntries(BEATS.map((x) => [x.id, x.emoji])) }
   // Taps within a few % of each other stack up instead of overlapping.
   const stacks = new Map<number, number>()
   return (
@@ -652,8 +710,23 @@ function CountUp({ to }: { to: number }) {
 // ---------------------------------------------------------------------------
 type Variant = 'bloom' | 'balloons' | 'hug' | 'kiss' | 'stars' | 'letter' | 'jar' | 'planes' | 'fireworks' | 'bubbles' | 'garden'
 
+const FX: { id: string; icon: string; label: string }[] = [
+  { id: 'auto', icon: '🎲', label: 'Surprise' },
+  { id: 'bloom', icon: '💗', label: 'Big heart' },
+  { id: 'jar', icon: '🫙', label: 'Love jar' },
+  { id: 'fireworks', icon: '🎆', label: 'Fireworks' },
+  { id: 'planes', icon: '✈️', label: 'Planes' },
+  { id: 'bubbles', icon: '🫧', label: 'Bubbles' },
+  { id: 'garden', icon: '🌷', label: 'Garden' },
+  { id: 'balloons', icon: '🎈', label: 'Balloons' },
+  { id: 'hug', icon: '🤗', label: 'Hug' },
+  { id: 'kiss', icon: '😘', label: 'Kisses' },
+  { id: 'stars', icon: '✨', label: 'Stars' },
+]
+
 export function pickVariant(d: BeatDoc): Variant {
   if (d.note) return 'letter'
+  if (d.fx && d.fx !== 'auto' && FX.some((o) => o.id === d.fx)) return d.fx as Variant
   const p = d.pending ?? {}
   const top = (Object.entries(p) as [BeatKind, number][]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'miss'
   const pool: Variant[] = ({ miss: ['bloom', 'balloons', 'jar', 'fireworks', 'bubbles', 'garden'], hug: ['hug', 'hug', 'jar'], kiss: ['kiss', 'kiss', 'bubbles'], think: ['stars', 'planes', 'planes'], night: ['bloom', 'jar'] } as Record<BeatKind, Variant[]>)[top] ?? ['bloom']
@@ -679,11 +752,11 @@ const FLAVOR: Record<Variant, string> = {
   garden: 'They grew you a little garden 🌷',
 }
 
-export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: string; from: string; d: BeatDoc; variant?: Variant; onClose: () => void }) {
+export function BeatsPopup({ chatId, from, to, d, variant, preview, onClose }: { chatId: string; from: string; to?: string; d: BeatDoc; variant?: Variant; preview?: boolean; onClose: () => void }) {
   const [v] = useState<Variant>(() => variant ?? pickVariant(d))
   const [closing, setClosing] = useState(false)
   const total = pendingTotal(d)
-  const name = firstName(from)
+  const name = preview ? (get().me?.displayName?.split(' ')[0] ?? 'You') : firstName(from)
   const c = useStore((s) => s.chats[chatId])
   const close = () => {
     if (closing) return
@@ -693,8 +766,16 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
   const Scene = { bloom: HeartBloom, balloons: Balloons, hug: Hug, kiss: Kisses, stars: Constellation, letter: null, jar: Jar, planes: Planes, fireworks: Fireworks, bubbles: HeartBubbles, garden: Garden }[v]
   return createPortal(
     <div className={`hb-overlay v-${v} ${closing ? 'out' : ''}`} onClick={(e) => e.target === e.currentTarget && close()}>
+      <Twinkles />
       {Scene ? <Scene count={total} /> : <Letter note={d.note ?? ''} />}
       <div className="hb-card" role="dialog" aria-label="Heartbeats">
+        <div className="hb-card-burst" aria-hidden>
+          {Array.from({ length: 14 }, (_, i) => (
+            <svg key={i} viewBox="0 0 100 92" style={{ '--a': `${(i / 14) * 360}deg`, '--d': `${90 + (i % 3) * 40}px`, animationDelay: `${0.95 + (i % 4) * 0.04}s`, width: 12 + (i % 3) * 5 } as React.CSSProperties}>
+              <path d={HEART} fill={['#ff5c9a', '#ffd1e3', '#ff8fb8', '#ffd23f'][i % 4]} />
+            </svg>
+          ))}
+        </div>
         <div className="hb-route" aria-label={`From ${name} to you`}>
           <div className="hb-who">
             <UserAvatar uid={from} size={46} />
@@ -709,11 +790,11 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
             ))}
           </div>
           <div className="hb-who">
-            <UserAvatar uid={get().uid ?? ''} size={46} />
-            <small>You</small>
+            <UserAvatar uid={to ?? get().uid ?? ''} size={46} />
+            <small>{preview && to ? firstName(to) : 'You'}</small>
           </div>
         </div>
-        <div className="hb-eyebrow">💌 For you, from {name}</div>
+        <div className="hb-eyebrow">{preview ? `👀 Preview: what ${firstName(to ?? '')} will see` : `💌 For you, from ${name}`}</div>
         <h2>{headline(name, d, total)}</h2>
         <p className="hb-flavor">{FLAVOR[v]}</p>
         <div className="hb-chips">
@@ -733,6 +814,13 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
           {rangeText(d)}
           {d.count} all time
         </p>
+        {preview ? (
+          <div className="hb-actions">
+            <button className="btn primary" onClick={close}>
+              Looks cute ✨
+            </button>
+          </div>
+        ) : (
         <div className="hb-actions">
           <button
             className="btn primary"
@@ -756,6 +844,7 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
             Open chat
           </button>
         </div>
+        )}
       </div>
     </div>,
     document.body,

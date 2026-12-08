@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.7.0'
+export const APP_VERSION = '2.8.0'
 
 interface Note {
   icon: string
@@ -21,25 +21,43 @@ const NOTES: Note[] = [
   {
     icon: '💗',
     hue: 330,
-    title: 'Heartbeats, cuter',
+    title: 'New: Heartbeats',
     text: (
       <>
-        5 new surprise animations: a <b>love jar</b>, <b>paper planes</b>, <b>heart fireworks</b>, <b>heart bubbles</b> and a <b>garden</b>. The popup now shows clearly who sent you what, and how many.
+        A way to say <b>I miss you</b> without writing a message. Open a chat with someone and tap the <b>heart</b> at the top. Send a <b>miss you</b>, a <b>hug</b>, a <b>kiss</b> or a <b>thinking of you</b>. Tap once, or <b>hold</b> to send a whole bunch.
       </>
     ),
     wide: true,
   },
   {
-    icon: '🆚',
-    hue: 45,
-    title: 'Face off',
-    text: <>Games now show both players' profile pictures, one on each side, with a ring in your piece colour.</>,
+    icon: '💤',
+    hue: 280,
+    title: 'Works while they’re away',
+    text: <>Busy, at school, or offline? Your hearts wait for them. The next time they open Bubbles, they get a cute surprise showing everything you sent while they were gone.</>,
   },
   {
-    icon: '🕹️',
-    hue: 270,
-    title: 'New games button',
-    text: <>A brand new controller icon next to GIF.</>,
+    icon: '🎆',
+    hue: 20,
+    title: 'Pick their surprise',
+    text: <>Choose what they’ll see: a love jar, heart fireworks, paper planes, bubbles, a garden and more. Tap <b>Preview</b> to watch it first. You can add a little <b>love note</b> too.</>,
+  },
+  {
+    icon: '🎮',
+    hue: 140,
+    title: '9 games to play together',
+    text: (
+      <>
+        Tap the <b>controller</b> next to GIF. New: <b>Flip</b>, <b>Pebbles</b>, <b>Pairs</b> and <b>Darts</b>. Both players' photos face off on each side. See your record against each person, and <b>Nudge</b> them when it's their turn.
+      </>
+    ),
+    wide: true,
+  },
+  {
+    icon: '🎄',
+    hue: 0,
+    title: 'Christmas is here',
+    text: <>The Christmas theme is smoother and looks festive inside chats too. Don’t like it? Change it in Settings.</>,
+    wide: true,
   },
 ]
 

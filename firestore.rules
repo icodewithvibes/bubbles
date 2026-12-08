@@ -172,7 +172,8 @@ service cloud.firestore {
         allow create: if signedIn()
           && fromId == me()
           && me() in members()
-          && request.resource.data.keys().hasOnly(['to', 'count', 'pending', 'since', 'last', 'note', 'seen', 'away', 'log', 'seenAt'])
+          && request.resource.data.keys().hasOnly(['to', 'count', 'pending', 'since', 'last', 'note', 'seen', 'away', 'log', 'seenAt', 'fx'])
+          && (!('fx' in request.resource.data) || (request.resource.data.fx is string && request.resource.data.fx.size() <= 12))
           && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
           && request.resource.data.to is string && request.resource.data.to != me() && request.resource.data.to in members()
           && request.resource.data.count is int && request.resource.data.count > 0 && request.resource.data.count <= 60
@@ -180,7 +181,8 @@ service cloud.firestore {
           && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120));
         allow update: if signedIn() && me() in members() && (
           (fromId == me()
-            && changed().hasOnly(['count', 'pending', 'since', 'last', 'note', 'away', 'log'])
+            && changed().hasOnly(['count', 'pending', 'since', 'last', 'note', 'away', 'log', 'fx'])
+            && (!('fx' in request.resource.data) || (request.resource.data.fx is string && request.resource.data.fx.size() <= 12))
             && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
             && request.resource.data.count is int
             && request.resource.data.count > resource.data.count
@@ -188,9 +190,10 @@ service cloud.firestore {
             && request.resource.data.pending is map && request.resource.data.pending.size() <= 6
             && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120)))
           || (me() == resource.data.to
-            && changed().hasOnly(['seen', 'pending', 'note', 'log', 'away', 'seenAt'])
+            && changed().hasOnly(['seen', 'pending', 'note', 'log', 'away', 'seenAt', 'fx'])
             && request.resource.data.pending.size() == 0
-            && !('note' in request.resource.data))
+            && !('note' in request.resource.data)
+            && !('fx' in request.resource.data))
         );
         allow delete: if false;
       }
