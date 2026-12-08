@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.6.0'
+export const APP_VERSION = '2.7.0'
 
 interface Note {
   icon: string
@@ -21,38 +21,28 @@ const NOTES: Note[] = [
   {
     icon: '💗',
     hue: 330,
-    title: 'Heartbeats',
+    title: 'Heartbeats, cuter',
     text: (
       <>
-        Tap the <b>heart</b> at the top of a chat to send <b>miss you</b>, <b>hugs</b>, <b>kisses</b> and more, even when they're offline. Hold it to send lots. When they come back, they get a cute surprise showing everything they missed while they were away.
+        5 new surprise animations: a <b>love jar</b>, <b>paper planes</b>, <b>heart fireworks</b>, <b>heart bubbles</b> and a <b>garden</b>. The popup now shows clearly who sent you what, and how many.
       </>
     ),
     wide: true,
   },
   {
-    icon: '🎯',
+    icon: '🆚',
     hue: 45,
-    title: '4 new games',
-    text: (
-      <>
-        <b>Flip</b>, <b>Pebbles</b>, <b>Pairs</b> and <b>Darts</b>. Every game has new art, a how-to, and your win/loss record against each person.
-      </>
-    ),
+    title: 'Face off',
+    text: <>Games now show both players' profile pictures, one on each side, with a ring in your piece colour.</>,
   },
   {
-    icon: '👉',
-    hue: 210,
-    title: 'Nudge',
-    text: <>Taking forever on their turn? Open the game and tap <b>Nudge</b>.</>,
-  },
-  {
-    icon: '🎄',
-    hue: 0,
-    title: 'Christmas, faster',
-    text: <>The Christmas theme runs much smoother and looks festive inside chats too. You may have been… forced. 🎁</>,
-    wide: true,
+    icon: '🕹️',
+    hue: 270,
+    title: 'New games button',
+    text: <>A brand new controller icon next to GIF.</>,
   },
 ]
+
 function GlowCard({ note, i }: { note: Note; i: number }) {
   const ref = useRef<HTMLDivElement>(null)
   return (

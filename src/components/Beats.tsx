@@ -358,44 +358,6 @@ function Constellation(_: SceneProps) {
   )
 }
 
-function Goodnight(_: SceneProps) {
-  const stars = useMemo(() => Array.from({ length: 22 }, () => ({ x: Math.random() * 100, y: Math.random() * 70, d: Math.random() * 3, s: 8 + Math.random() * 10 })), [])
-  return (
-    <div className="hb-scene s-night">
-      <div className="hb-night deep" />
-      {stars.map((s, i) => (
-        <svg key={i} viewBox="0 0 20 20" className="hb-star5" style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, animationDelay: `${s.d}s` }}>
-          <path d="M10 1l2.6 5.6 6 .7-4.5 4.1 1.2 6L10 14.4 4.7 17.4l1.2-6L1.4 7.3l6-.7z" fill="#fff3b0" />
-        </svg>
-      ))}
-      <div className="hb-cloud c1" />
-      <div className="hb-cloud c2" />
-      <div className="hb-moon-swing">
-        <span className="hb-moon-string" />
-        <svg viewBox="0 0 140 150" className="hb-moon">
-          <defs>
-            <radialGradient id="hb-mg" cx="0.4" cy="0.4" r="0.7">
-              <stop offset="0" stopColor="#fffbe0" />
-              <stop offset="1" stopColor="#ffd66b" />
-            </radialGradient>
-          </defs>
-          <path d="M92 18 A58 58 0 1 0 122 112 A48 48 0 1 1 92 18Z" fill="url(#hb-mg)" />
-          <path d="M60 72 q6 5 12 0" stroke="#8a6a20" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M44 96 q8 6 16 2" stroke="#8a6a20" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <ellipse cx="50" cy="84" rx="7" ry="4" fill="#ff9aa8" opacity="0.5" />
-          {/* nightcap */}
-          <path d="M70 26 Q96 -4 128 20 Q110 18 96 30 Z" fill="#6b7cff" />
-          <path d="M68 28 Q84 20 98 32" stroke="#fff" strokeWidth="6" strokeLinecap="round" fill="none" />
-          <circle cx="129" cy="21" r="6" fill="#fff" />
-        </svg>
-        <span className="hb-z z1">z</span>
-        <span className="hb-z z2">z</span>
-        <span className="hb-z z3">Z</span>
-      </div>
-    </div>
-  )
-}
-
 function Letter({ note }: { note: string }) {
   return (
     <div className="hb-scene s-letter">
@@ -414,6 +376,218 @@ function Letter({ note }: { note: string }) {
 }
 
 const when = (t: number) => (fmtListTime(t) === fmtClock(t) ? fmtClock(t) : `${fmtListTime(t)} ${fmtClock(t)}`)
+// ---------- v2.7 scenes ----------
+const heartPt = (t: number) => ({ x: 16 * Math.sin(t) ** 3, y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) })
+
+/** A glass jar filling up with one heart per beat. */
+function Jar({ count }: SceneProps) {
+  const n = Math.min(30, Math.max(3, count))
+  const hearts = useMemo(
+    () =>
+      Array.from({ length: n }, (_, i) => {
+        const row = Math.floor(i / 5)
+        const col = i % 5
+        return { x: 148 + col * 22 + (row % 2) * 9 + (Math.random() * 4 - 2), y: 272 - row * 19, r: Math.random() * 40 - 20, c: ['#ff5c9a', '#ff8fb8', '#e0245e', '#ffb3d1', '#c86bff'][i % 5], d: 0.5 + i * 0.09 }
+      }),
+    [n],
+  )
+  return (
+    <div className="hb-scene s-jar">
+      <svg viewBox="100 40 200 260" className="hb-jar">
+        <defs>
+          <linearGradient id="hb-glass" x1="0" x2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity=".28" />
+            <stop offset=".25" stopColor="#fff" stopOpacity=".08" />
+            <stop offset=".8" stopColor="#fff" stopOpacity=".05" />
+            <stop offset="1" stopColor="#fff" stopOpacity=".25" />
+          </linearGradient>
+          <clipPath id="hb-jarclip">
+            <path d="M140 100 Q130 110 130 130 L130 270 Q130 292 152 292 L248 292 Q270 292 270 270 L270 130 Q270 110 260 100 Z" />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#hb-jarclip)">
+          {hearts.map((h, i) => (
+            <g key={i} transform={`translate(${h.x} ${h.y}) rotate(${h.r})`}>
+              <g className="hb-jar-drop" style={{ animationDelay: `${h.d}s` }}>
+                <path d={HEART} transform="translate(-11 -10) scale(.22)" fill={h.c} />
+                <circle cx="-5" cy="-4" r="1.6" fill="#fff" opacity=".7" />
+              </g>
+            </g>
+          ))}
+        </g>
+        <path d="M140 100 Q130 110 130 130 L130 270 Q130 292 152 292 L248 292 Q270 292 270 270 L270 130 Q270 110 260 100 Z" fill="url(#hb-glass)" stroke="#fff" strokeOpacity=".7" strokeWidth="3" />
+        <path d="M142 130 L142 262" stroke="#fff" strokeOpacity=".5" strokeWidth="5" strokeLinecap="round" />
+        <rect x="134" y="74" width="132" height="28" rx="7" fill="#ff8fb8" stroke="#fff" strokeOpacity=".6" strokeWidth="2" />
+        <path d="M134 84 H266 M134 92 H266" stroke="#e0245e" strokeOpacity=".35" strokeWidth="2" />
+        <g className="hb-jar-tag">
+          <path d="M240 150 L272 150 L282 166 L272 182 L240 182 Z" fill="#fff6e0" stroke="#d9a441" strokeWidth="1.5" />
+          <circle cx="273" cy="166" r="2.5" fill="#d9a441" />
+          <text x="256" y="171" textAnchor="middle" className="hb-jar-num">
+            <CountUp to={count} />
+          </text>
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+/** Paper planes looping hearts in the sky, leaving dotted trails. */
+function Planes(_: SceneProps) {
+  const paths = [
+    'M200 230 C140 180 60 160 70 90 C80 30 170 30 200 100 C230 30 320 30 330 90 C340 160 260 180 200 230 Z',
+    'M200 200 C170 170 120 150 125 110 C130 75 180 75 200 120 C220 75 270 75 275 110 C280 150 230 170 200 200 Z',
+  ]
+  return (
+    <div className="hb-scene s-planes">
+      <div className="hb-sky">
+        <svg viewBox="0 0 400 280" className="hb-trails">
+          {paths.map((d, i) => (
+            <path key={i} d={d} className="hb-trail" style={{ animationDelay: `${0.3 + i * 0.9}s` }} />
+          ))}
+        </svg>
+        {paths.map((d, i) => (
+          <div key={i} className="hb-plane" style={{ offsetPath: `path('${d}')`, animationDelay: `${0.3 + i * 0.9}s` } as React.CSSProperties}>
+            <svg viewBox="0 0 60 40">
+              <path d="M2 20 L58 4 L30 36 L24 24 Z" fill="#fff" />
+              <path d="M24 24 L58 4 L30 36 Z" fill="#ffd1e3" />
+              <path d="M24 24 L58 4 L18 30 Z" fill="#e9e3f5" />
+            </svg>
+          </div>
+        ))}
+        {[0, 1, 2].map((i) => (
+          <svg key={i} viewBox="0 0 100 92" className="hb-plane-heart" style={{ left: `${30 + i * 20}%`, animationDelay: `${3.4 + i * 0.25}s` }}>
+            <path d={HEART} fill="#ff5c9a" />
+          </svg>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Heart-shaped fireworks going off one after another. */
+function Fireworks({ count }: SceneProps) {
+  const shows = useMemo(() => {
+    const n = Math.min(6, Math.max(3, Math.ceil(count / 3)))
+    return Array.from({ length: n }, (_, i) => ({
+      x: 18 + ((i * 37) % 64),
+      y: 14 + ((i * 23) % 24),
+      c: ['#ff5c9a', '#ffd23f', '#c86bff', '#4dc3ff', '#ff8fb8', '#4dff88'][i % 6],
+      d: 0.3 + i * 0.7,
+      s: 5 + Math.random() * 2.5,
+    }))
+  }, [count])
+  return (
+    <div className="hb-scene s-fireworks">
+      {shows.map((f, i) => (
+        <div key={i} className="hb-fw" style={{ left: `${f.x}%`, top: `${f.y}vh`, '--c': f.c, '--dl': `${f.d}s` } as React.CSSProperties}>
+          <span className="hb-fw-rocket" />
+          {Array.from({ length: 28 }, (_, k) => {
+            const p = heartPt((k / 28) * Math.PI * 2)
+            return <span key={k} className="hb-fw-dot" style={{ '--x': `${p.x * f.s}px`, '--y': `${p.y * f.s}px` } as React.CSSProperties} />
+          })}
+          <span className="hb-fw-flash" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Soap bubbles, each with a heart inside, that float up and pop. */
+function HeartBubbles({ count }: SceneProps) {
+  const list = useMemo(
+    () =>
+      Array.from({ length: Math.min(18, Math.max(8, count)) }, (_, i) => ({
+        x: 4 + ((i * 53) % 90),
+        s: 46 + Math.random() * 54,
+        d: Math.random() * 2.4,
+        dur: 4.5 + Math.random() * 2.5,
+        pop: 45 + Math.random() * 35,
+        c: ['#ff5c9a', '#c86bff', '#ff8fb8', '#4dc3ff'][i % 4],
+      })),
+    [count],
+  )
+  return (
+    <div className="hb-scene s-bubbles">
+      {list.map((b, i) => (
+        <div key={i} className="hb-bub" style={{ left: `${b.x}%`, width: b.s, height: b.s, animationDelay: `${b.d}s`, animationDuration: `${b.dur}s`, '--pop': `${-b.pop}vh` } as React.CSSProperties}>
+          <div className="hb-bub-in" style={{ animationDuration: `${1.6 + (i % 3) * 0.4}s` }}>
+            <svg viewBox="0 0 100 92">
+              <path d={HEART} fill={b.c} />
+              <path d="M24 18c-6 2-9 7-9 13" stroke="#fff" strokeOpacity=".7" strokeWidth="6" strokeLinecap="round" fill="none" />
+            </svg>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** A little garden: stems grow, leaves unfurl, heart flowers bloom. */
+function Garden(_: SceneProps) {
+  const flowers = useMemo(
+    () =>
+      Array.from({ length: 9 }, (_, i) => {
+        const x = 24 + i * 44 + (Math.random() * 14 - 7)
+        const h = 70 + Math.random() * 80
+        return { x, h, bend: Math.random() * 30 - 15, c: ['#ff5c9a', '#ff8fb8', '#c86bff', '#ff3d6e', '#ffb3d1'][i % 5], d: 0.2 + i * 0.16, s: 0.24 + Math.random() * 0.1 }
+      }),
+    [],
+  )
+  return (
+    <div className="hb-scene s-garden">
+      <svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMax meet" className="hb-garden">
+        <path d="M0 214 Q100 200 200 210 T400 206 V220 H0 Z" fill="#3f8f3a" />
+        {flowers.map((f, i) => {
+          const top = { x: f.x + f.bend, y: 212 - f.h }
+          return (
+            <g key={i} className="hb-flower" style={{ animationDelay: `${f.d + 1.2}s` }}>
+              <path d={`M${f.x} 212 Q${f.x - f.bend} ${212 - f.h / 2} ${top.x} ${top.y}`} className="hb-stem" style={{ animationDelay: `${f.d}s` }} />
+              <g transform={`translate(${f.x - f.bend / 2} ${212 - f.h * 0.45})`}>
+                <path d="M0 0 Q14 -12 24 -4 Q12 6 0 0Z" fill="#5cbf4f" className="hb-leaf" style={{ animationDelay: `${f.d + 0.5}s` }} />
+              </g>
+              <g transform={`translate(${top.x} ${top.y})`}>
+                <g className="hb-bloom" style={{ animationDelay: `${f.d + 0.8}s` }}>
+                  <path d={HEART} transform={`scale(${f.s}) translate(-50 -60)`} fill={f.c} />
+                  <circle cx={-3} cy={-6} r="2" fill="#fff" opacity=".7" />
+                </g>
+              </g>
+            </g>
+          )
+        })}
+        {[0, 1].map((i) => (
+          <g key={i} className={`hb-bfly b${i}`}>
+            <path d="M0 0 C-8 -10 -14 -2 -10 4 C-6 8 -2 4 0 0 C2 4 6 8 10 4 C14 -2 8 -10 0 0Z" fill={i ? '#ffd23f' : '#4dc3ff'} className="hb-wing" />
+            <rect x="-.8" y="-5" width="1.6" height="10" rx=".8" fill="#3b2410" />
+          </g>
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+
+/** Each kind with its count; retired kinds fold into "miss you". */
+function chips(d: BeatDoc) {
+  const p = { ...(d.pending ?? {}) } as Record<string, number>
+  const known = new Set(BEATS.map((b) => b.id as string))
+  for (const k of Object.keys(p)) if (!known.has(k)) {
+    p.miss = (p.miss ?? 0) + p[k]
+    delete p[k]
+  }
+  return BEATS.filter((b) => p[b.id]).map((b) => ({ ...b, n: p[b.id] }))
+}
+function headline(name: string, d: BeatDoc, total: number) {
+  const cs = chips(d)
+  if (cs.length === 1) {
+    const c = cs[0]
+    if (c.id === 'miss') return total === 1 ? `${name} misses you` : `${name} missed you ${total} times`
+    if (c.id === 'think') return total === 1 ? `${name} was thinking of you` : `${name} thought of you ${total} times`
+    return `${name} sent you ${total === 1 ? `a ${c.one}` : `${total} ${c.many}`}`
+  }
+  if (!cs.length && d.note) return `${name} sent you a note`
+  return `${name} sent you ${total} heartbeats`
+}
+
 function rangeText(d: BeatDoc) {
   const log = d.log ?? []
   const a = log.length ? log[0].t : ms(d.since as never)
@@ -476,24 +650,33 @@ function CountUp({ to }: { to: number }) {
 // ---------------------------------------------------------------------------
 // Welcome-back popup
 // ---------------------------------------------------------------------------
-type Variant = 'bloom' | 'balloons' | 'hug' | 'kiss' | 'stars' | 'night' | 'letter'
+type Variant = 'bloom' | 'balloons' | 'hug' | 'kiss' | 'stars' | 'letter' | 'jar' | 'planes' | 'fireworks' | 'bubbles' | 'garden'
 
 export function pickVariant(d: BeatDoc): Variant {
   if (d.note) return 'letter'
   const p = d.pending ?? {}
   const top = (Object.entries(p) as [BeatKind, number][]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'miss'
-  if (top === 'miss') return Math.random() < 0.5 ? 'bloom' : 'balloons'
-  return ({ hug: 'hug', kiss: 'kiss', think: 'stars', night: 'night' } as const)[top]
+  const pool: Variant[] = ({ miss: ['bloom', 'balloons', 'jar', 'fireworks', 'bubbles', 'garden'], hug: ['hug', 'hug', 'jar'], kiss: ['kiss', 'kiss', 'bubbles'], think: ['stars', 'planes', 'planes'], night: ['bloom', 'jar'] } as Record<BeatKind, Variant[]>)[top] ?? ['bloom']
+  // Don't show the same one twice in a row.
+  const last = localStorage.getItem('bubbles.lastBeatScene')
+  const choices = pool.filter((v) => v !== last)
+  const v = (choices.length ? choices : pool)[Math.floor(Math.random() * (choices.length || pool.length))]
+  localStorage.setItem('bubbles.lastBeatScene', v)
+  return v
 }
 
-const HEADLINE: Record<Variant, (name: string, n: number) => string> = {
-  bloom: (a, n) => `${a} missed you ${n === 1 ? 'once' : `${n} times`}`,
-  balloons: (a, n) => `${n} heartbeat${n === 1 ? '' : 's'} from ${a}`,
-  hug: (a, n) => (n === 1 ? `${a} sent you a big hug` : `${a} sent you ${n} big hugs`),
-  kiss: (a, n) => (n === 1 ? `${a} sent you a kiss` : `${a} sent you ${n} kisses`),
-  stars: (a, n) => `${a} was thinking of you${n > 1 ? ` · ${n}×` : ''}`,
-  night: (a) => `${a} said goodnight`,
-  letter: (a) => `A little note from ${a}`,
+const FLAVOR: Record<Variant, string> = {
+  bloom: 'Your heart got a lot of love today',
+  balloons: 'A whole sky of balloons, just for you',
+  hug: 'Squeeeeeze 🤗',
+  kiss: 'Mwah mwah mwah 😘',
+  stars: 'You were on their mind',
+  letter: 'They wrote you a little note 💌',
+  jar: `Your jar is filling up`,
+  planes: 'Love, flying your way ✈️',
+  fireworks: 'Fireworks, just for you 🎆',
+  bubbles: 'Pop pop pop 🫧',
+  garden: 'They grew you a little garden 🌷',
 }
 
 export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: string; from: string; d: BeatDoc; variant?: Variant; onClose: () => void }) {
@@ -507,28 +690,44 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
     setClosing(true)
     setTimeout(onClose, 380)
   }
-  const Scene = { bloom: HeartBloom, balloons: Balloons, hug: Hug, kiss: Kisses, stars: Constellation, night: Goodnight, letter: null }[v]
+  const Scene = { bloom: HeartBloom, balloons: Balloons, hug: Hug, kiss: Kisses, stars: Constellation, letter: null, jar: Jar, planes: Planes, fireworks: Fireworks, bubbles: HeartBubbles, garden: Garden }[v]
   return createPortal(
     <div className={`hb-overlay v-${v} ${closing ? 'out' : ''}`} onClick={(e) => e.target === e.currentTarget && close()}>
       {Scene ? <Scene count={total} /> : <Letter note={d.note ?? ''} />}
       <div className="hb-card" role="dialog" aria-label="Heartbeats">
-        <div className="hb-from">
-          <UserAvatar uid={from} size={44} />
-          <span className="hb-av-heart">💗</span>
-        </div>
-        {(d.away ?? 0) > 0 && (
-          <div className="hb-away">
-            💤 While you were away{(d.away ?? 0) < total ? ` · ${d.away} of them` : ''}
+        <div className="hb-route" aria-label={`From ${name} to you`}>
+          <div className="hb-who">
+            <UserAvatar uid={from} size={46} />
+            <small>{name}</small>
           </div>
-        )}
-        <h2>{HEADLINE[v](name, total)}</h2>
+          <div className="hb-path">
+            <span className="hb-path-line" />
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="hb-path-heart" style={{ animationDelay: `${1.4 + i * 0.55}s` }}>
+                💗
+              </span>
+            ))}
+          </div>
+          <div className="hb-who">
+            <UserAvatar uid={get().uid ?? ''} size={46} />
+            <small>You</small>
+          </div>
+        </div>
+        <div className="hb-eyebrow">💌 For you, from {name}</div>
+        <h2>{headline(name, d, total)}</h2>
+        <p className="hb-flavor">{FLAVOR[v]}</p>
         <div className="hb-chips">
-          {BEATS.filter((b) => d.pending?.[b.id]).map((b) => (
+          {chips(d).map((b) => (
             <span key={b.id}>
-              {b.emoji} <b>×{d.pending![b.id]}</b>
+              <i>{b.emoji}</i> <b>{b.n}</b> {b.n === 1 ? b.one : b.many}
             </span>
           ))}
         </div>
+        {(d.away ?? 0) > 0 && (
+          <div className="hb-away">
+            💤 Sent while you were away{(d.away ?? 0) < total ? ` (${d.away} of ${total})` : ''}
+          </div>
+        )}
         <Timeline log={d.log} />
         <p className="hb-meta">
           {rangeText(d)}
@@ -545,7 +744,7 @@ export function BeatsPopup({ chatId, from, d, variant, onClose }: { chatId: stri
               setTimeout(close, 650)
             }}
           >
-            Send one back 💗
+            Send love back 💗
           </button>
           <button
             className="btn"

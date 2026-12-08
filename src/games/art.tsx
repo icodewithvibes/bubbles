@@ -505,3 +505,25 @@ export function DartShape({ c = '#ff5c9a' }: { c?: string }) {
     </g>
   )
 }
+
+/** The games button: a chunky little controller. */
+export function GamesIcon() {
+  return (
+    <svg viewBox="0 0 32 32" className="games-ico" aria-hidden>
+      <defs>
+        <linearGradient id="gi-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#b98cff" />
+          <stop offset="1" stopColor="#7a3df0" />
+        </linearGradient>
+      </defs>
+      <path d="M9 8.5h14c4.2 0 6.6 3 7.3 8.2.6 4.4-.2 7.3-2.6 7.3-2 0-3.1-1.6-4.4-3.4-.6-.8-1.3-1.1-2.3-1.1h-10c-1 0-1.7.3-2.3 1.1C7.4 22.4 6.3 24 4.3 24c-2.4 0-3.2-2.9-2.6-7.3C2.4 11.5 4.8 8.5 9 8.5z" fill="url(#gi-body)" />
+      <path d="M6 11.5c1-1.3 2.2-1.8 3.6-1.8" stroke="#fff" strokeOpacity=".55" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+      <path d="M8.2 12.6h2v2.2h2.2v2h-2.2V19h-2v-2.2H6v-2h2.2z" fill="#fff" />
+      <circle cx="22.6" cy="13.4" r="1.55" fill="#ffd23f" />
+      <circle cx="25.6" cy="16.2" r="1.55" fill="#ff5c9a" />
+      <circle cx="19.6" cy="16.2" r="1.55" fill="#4dc3ff" />
+      <circle cx="22.6" cy="19" r="1.55" fill="#4dff88" />
+      <rect x="14" y="12.2" width="4" height="1.4" rx=".7" fill="#fff" opacity=".6" />
+    </svg>
+  )
+}

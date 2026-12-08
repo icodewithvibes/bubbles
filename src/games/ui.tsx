@@ -14,6 +14,7 @@ import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { postMessage } from '@/services/session'
 import { playMove, startGame, useGame } from './engine'
+import { GamesIcon } from './art'
 import { GAME_LIST, GAMES } from './registry'
 import type { GameDoc } from './types'
 
@@ -229,6 +230,67 @@ function HowTo({ kind, onClose }: { kind: string; onClose: () => void }) {
 }
 
 // ---------------------------------------------------------------------------
+// Versus header: both players' profile pictures, one on each side.
+// ---------------------------------------------------------------------------
+/** Each player's colour (their pieces), so the photo ring matches the board. */
+const SIDE: Record<string, [string, string]> = {
+  ttt: ['#ff453a', '#0a84ff'],
+  four: ['#ff3b30', '#ffd60a'],
+  dots: ['#ff375f', '#0a84ff'],
+  checkers: ['#e0241b', '#2c2c30'],
+  flip: ['#1b1b1f', '#f4f4f0'],
+  pairs: ['#ff375f', '#0a84ff'],
+  darts: ['#ff5c9a', '#4dc3ff'],
+  pebbles: ['#ff9f43', '#30d158'],
+  rps: ['#30d158', '#bf5af2'],
+}
+export const sideColor = (kind: string, i: number) => SIDE[kind]?.[i] ?? `hsl(${GAMES[kind]?.hue ?? 210} 85% 58%)`
+
+function Crown() {
+  return (
+    <svg viewBox="0 0 40 26" className="vs-crown" aria-hidden>
+      <path d="M3 22 L5 6 L13 14 L20 2 L27 14 L35 6 L37 22 Z" fill="#ffd23f" stroke="#a87600" strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="20" cy="3" r="2.4" fill="#ff4d6d" />
+      <circle cx="5" cy="6" r="2" fill="#4dc3ff" />
+      <circle cx="35" cy="6" r="2" fill="#4dc3ff" />
+      <path d="M8 18 H32" stroke="#fff" strokeOpacity=".5" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function Versus({ g }: { g: GameDoc }) {
+  const uid = me()
+  const live = g.status === 'playing'
+  return (
+    <div className="vs">
+      {g.players.map((p, i) => {
+        const on = live && (g.turn === p || g.turn === '*')
+        const won = g.winner === p
+        const lost = g.status === 'done' && g.winner && g.winner !== 'draw' && !won
+        return (
+          <div key={p} className={`vs-p p${i + 1} ${on ? 'on' : ''} ${won ? 'won' : ''} ${lost ? 'lost' : ''}`} style={{ '--pc': sideColor(g.kind, i) } as React.CSSProperties}>
+            <div className="vs-av">
+              {won && <Crown />}
+              <span className="vs-ring" />
+              <UserAvatar uid={p} size={64} />
+              <span className="vs-chip" />
+            </div>
+            <b>{p === uid ? 'You' : firstName(p)}</b>
+            <small>{won ? 'Winner!' : lost ? 'Lost' : on ? (g.turn === '*' ? 'Picking…' : p === uid ? 'Your turn' : 'Their turn') : live ? 'Waiting' : 'Draw'}</small>
+          </div>
+        )
+      })}
+      <div className="vs-mid" aria-hidden>
+        <svg viewBox="0 0 60 60">
+          <path d="M34 4 L14 34 H28 L24 56 L46 24 H32 Z" fill="#ffd23f" stroke="#a87600" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+        <span>VS</span>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Board window
 // ---------------------------------------------------------------------------
 function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
@@ -260,13 +322,15 @@ function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
   const Board = def.Board
   const uid = me()
   const playing = g.players.includes(uid)
-  const [a, b] = g.players
   return (
     <Modal
       cls={`game-modal game-${def.id}`}
       title={
         <span className="game-title">
-          <span className="game-emoji">{def.emoji}</span> {def.name}
+          <span className="game-title-art">
+            <def.Thumb />
+          </span>{" "}
+          {def.name}
           <button className="game-help" onClick={() => setHow(!how)} aria-label="How to play" title="How to play">
             ?
           </button>
@@ -295,15 +359,7 @@ function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
         ) : undefined
       }
     >
-      <div className="game-players" style={{ '--hue': def.hue } as React.CSSProperties}>
-        {[a, b].map((p, i) => (
-          <div key={p} className={`gp ${g.turn === p || (g.turn === '*' && g.status === 'playing') ? 'on' : ''} ${g.winner === p ? 'won' : ''} p${i + 1}`}>
-            <UserAvatar uid={p} size={34} />
-            <span>{firstName(p)}</span>
-            {g.winner === p && <b>👑</b>}
-          </div>
-        ))}
-      </div>
+      <Versus g={g} />
       <div className={`game-status ${canMove(g) ? 'go' : ''}`}>
         {statusText(g)}
         {playing && g.status === 'playing' && !canMove(g) && (
@@ -350,7 +406,14 @@ function Picker({ c }: { c: Chat }) {
     }
   }
   return (
-    <Modal cls="game-picker" title="Games">
+    <Modal
+      cls="game-picker"
+      title={
+        <span className="game-title">
+          <GamesIcon /> Games
+        </span>
+      }
+    >
       {c.type === 'group' && (
         <div className="gpick-vs">
           <span>Play against</span>
@@ -416,7 +479,10 @@ export function GameCard({ m, latest }: { m: Message; latest: boolean }) {
   if (!latest)
     return (
       <button className="game-line" onClick={() => openGame(chatId, m.game!.id)}>
-        <span>{def.emoji}</span> {m.game!.note}
+        <span className="game-line-art">
+          <def.Thumb />
+        </span>{" "}
+        {m.game!.note}
       </button>
     )
   return <LiveCard chatId={chatId} m={m} />
@@ -438,6 +504,17 @@ function LiveCard({ chatId, m }: { chatId: string; m: Message }) {
         <b>{def.name}</b>
         <small>{m.game!.note}</small>
       </div>
+      {g && (
+        <div className="gc-vs">
+          {g.players.map((p, i) => (
+            <span key={p} className={`gc-face ${g.status === 'playing' && (g.turn === p || g.turn === '*') ? 'on' : ''} ${g.winner === p ? 'won' : ''}`} style={{ '--pc': sideColor(g.kind, i) } as React.CSSProperties}>
+              <UserAvatar uid={p} size={26} />
+              <small>{p === uid ? 'You' : firstName(p)}</small>
+            </span>
+          ))}
+          <em>vs</em>
+        </div>
+      )}
       <div className="gc-board">{g ? <Board state={JSON.parse(g.state)} players={g.players} me={uid} canMove={false} done={g.status === 'done'} mini play={() => {}} /> : <div className="gc-ph" />}</div>
       <div className="gc-foot">
         {g ? statusText(g) : g === null ? 'Game unavailable' : 'Loading…'}

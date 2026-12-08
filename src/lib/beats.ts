@@ -12,12 +12,12 @@ import type { Chat } from '@/lib/types'
 import { get, useStore } from '@/store'
 
 export type BeatKind = 'miss' | 'hug' | 'kiss' | 'think' | 'night'
-export const BEATS: { id: BeatKind; emoji: string; label: string; verb: string }[] = [
-  { id: 'miss', emoji: '💗', label: 'Miss you', verb: 'missed you' },
-  { id: 'hug', emoji: '🤗', label: 'Hug', verb: 'hugged you' },
-  { id: 'kiss', emoji: '😘', label: 'Kiss', verb: 'kissed you' },
-  { id: 'think', emoji: '💭', label: 'Thinking of you', verb: 'thought of you' },
-  { id: 'night', emoji: '🌙', label: 'Goodnight', verb: 'said goodnight' },
+/** 'night' is retired (kept so older heartbeats still count). */
+export const BEATS: { id: BeatKind; emoji: string; label: string; verb: string; one: string; many: string }[] = [
+  { id: 'miss', emoji: '💗', label: 'Miss you', verb: 'missed you', one: 'miss you', many: 'miss yous' },
+  { id: 'hug', emoji: '🤗', label: 'Hug', verb: 'hugged you', one: 'hug', many: 'hugs' },
+  { id: 'kiss', emoji: '😘', label: 'Kiss', verb: 'kissed you', one: 'kiss', many: 'kisses' },
+  { id: 'think', emoji: '💭', label: 'Thinking of you', verb: 'thought of you', one: 'thinking of you', many: 'thinking of yous' },
 ]
 
 export interface BeatDoc {

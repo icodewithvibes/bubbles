@@ -47,6 +47,7 @@ import { openEmojiPicker, openGifPicker } from './Pickers'
 import { SearchPanel, TimeTravelOverlay } from './Search'
 import { openStickerPicker, stickerUrl } from './Stickers'
 import { GameCard, openGamePicker } from '@/games/ui'
+import { GamesIcon } from '@/games/art'
 import { BeatsButton } from './Beats'
 import { ChatAvatar, Ic, Logo, Modal, Moon, Rich, UserAvatar, closePopover, isPopoverOpen, openMenu, openPopover } from './ui'
 
@@ -846,8 +847,8 @@ function Composer({ c }: { c: Chat }) {
         <button className="comp-plus comp-gif" title="GIFs" data-keep-pop onClick={(e) => (isPopoverOpen('gif-pop') ? closePopover() : openGifPicker(e.currentTarget, sendGif))}>
           GIF
         </button>
-        <button className="comp-plus comp-games" title="Games" onClick={() => openGamePicker(c)}>
-          🎮
+        <button className="comp-plus comp-games" title="Games" aria-label="Games" onClick={() => openGamePicker(c)}>
+          <GamesIcon />
         </button>
         <div className="comp-field">
           <textarea
