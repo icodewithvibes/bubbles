@@ -164,6 +164,37 @@ service cloud.firestore {
           && request.resource.data.wallpaper.size() < 800000;
       }
 
+      // v2.6: Heartbeats ("I miss you" taps). Doc id = sender. The sender adds
+      // taps; the receiver can only clear what's waiting once they've seen it.
+      match /beats/{fromId} {
+        function members() { return get(/databases/$(database)/documents/chats/$(chatId)).data.members; }
+        allow read: if signedIn() && me() in members();
+        allow create: if signedIn()
+          && fromId == me()
+          && me() in members()
+          && request.resource.data.keys().hasOnly(['to', 'count', 'pending', 'since', 'last', 'note', 'seen', 'away', 'log', 'seenAt'])
+          && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
+          && request.resource.data.to is string && request.resource.data.to != me() && request.resource.data.to in members()
+          && request.resource.data.count is int && request.resource.data.count > 0 && request.resource.data.count <= 60
+          && request.resource.data.pending is map && request.resource.data.pending.size() <= 6
+          && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120));
+        allow update: if signedIn() && me() in members() && (
+          (fromId == me()
+            && changed().hasOnly(['count', 'pending', 'since', 'last', 'note', 'away', 'log'])
+            && (!('log' in request.resource.data) || (request.resource.data.log is list && request.resource.data.log.size() <= 40))
+            && request.resource.data.count is int
+            && request.resource.data.count > resource.data.count
+            && request.resource.data.count <= resource.data.count + 60
+            && request.resource.data.pending is map && request.resource.data.pending.size() <= 6
+            && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 120)))
+          || (me() == resource.data.to
+            && changed().hasOnly(['seen', 'pending', 'note', 'log', 'away', 'seenAt'])
+            && request.resource.data.pending.size() == 0
+            && !('note' in request.resource.data))
+        );
+        allow delete: if false;
+      }
+
       // v2.5: turn-based mini games between two members.
       match /games/{gameId} {
         function members() { return get(/databases/$(database)/documents/chats/$(chatId)).data.members; }

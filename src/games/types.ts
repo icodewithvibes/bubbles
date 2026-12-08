@@ -7,6 +7,8 @@ export interface Next<S> {
   winner?: string | 'draw'
   /** Short line for the chat, e.g. "took a box" (optional). */
   note?: string
+  /** Don't post a chat card for this move (e.g. a first flip or dart). */
+  quiet?: boolean
 }
 
 export interface BoardProps<S> {
@@ -33,6 +35,10 @@ export interface GameDef<S = unknown> {
   /** For simultaneous games (turn '*'): has this player already moved this round? */
   waiting?(state: S, me: string): boolean
   Board: ComponentType<BoardProps<S>>
+  /** Illustrated thumbnail (160×110). */
+  Thumb: ComponentType
+  /** How to play, one step per line. */
+  howTo: string[]
 }
 
 /** A game as stored in chats/{chatId}/games/{gameId}. State is JSON so the rules stay simple. */

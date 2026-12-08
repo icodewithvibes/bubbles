@@ -5,7 +5,7 @@ import { SnowStorm } from './snowstorm'
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Runs `draw(dt)` every frame while the tab is visible; pauses otherwise. */
-export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () => { w: number; h: number }) => (dt: number) => void) {
+export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () => { w: number; h: number }) => (dt: number) => void, opts: { maxDpr?: number; fps?: number } = {}) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
@@ -15,7 +15,7 @@ export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () =>
     let h = 0
     let draw: (dt: number) => void = () => {}
     const resize = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2)
+      const dpr = Math.min(devicePixelRatio || 1, opts.maxDpr ?? 2)
       w = canvas.clientWidth || innerWidth
       h = canvas.clientHeight || innerHeight
       canvas.width = w * dpr
@@ -32,7 +32,12 @@ export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () =>
     }
     let raf = 0
     let last = performance.now()
+    const minGap = opts.fps ? 1000 / opts.fps - 2 : 0
     const frame = (now: number) => {
+      if (now - last < minGap) {
+        raf = document.visibilityState === 'visible' ? requestAnimationFrame(frame) : 0
+        return
+      }
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
       draw(dt)

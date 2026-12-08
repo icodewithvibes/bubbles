@@ -9,6 +9,10 @@ import { firstName, nameOf, otherMember } from '@/lib/select'
 import type { Chat, Message } from '@/lib/types'
 import { closeModal, get, openModal, toast, useStore } from '@/store'
 import { Modal, UserAvatar } from '@/components/ui'
+import { collection, getDocs, query, where } from 'firebase/firestore'
+
+import { db } from '@/lib/firebase'
+import { postMessage } from '@/services/session'
 import { playMove, startGame, useGame } from './engine'
 import { GAME_LIST, GAMES } from './registry'
 import type { GameDoc } from './types'
@@ -143,12 +147,103 @@ function useEndScreen(g: GameDoc | null | undefined, always: boolean) {
 }
 
 // ---------------------------------------------------------------------------
+// Head-to-head record between me and one other person in a chat.
+// ---------------------------------------------------------------------------
+interface Record3 {
+  w: number
+  l: number
+  d: number
+}
+function useRecord(chatId: string, vs: string) {
+  const [rec, setRec] = useState<{ all: Record3; kind: Record<string, Record3> } | null>(null)
+  useEffect(() => {
+    if (!vs) return
+    let live = true
+    getDocs(query(collection(db, 'chats', chatId, 'games'), where('status', '==', 'done')))
+      .then((snap) => {
+        const uid = me()
+        const all = { w: 0, l: 0, d: 0 }
+        const kind: Record<string, Record3> = {}
+        snap.forEach((d) => {
+          const g = d.data() as GameDoc
+          if (!g.players?.includes(uid) || !g.players.includes(vs)) return
+          const k = (kind[g.kind] ??= { w: 0, l: 0, d: 0 })
+          const key = g.winner === 'draw' ? 'd' : g.winner === uid ? 'w' : 'l'
+          all[key]++
+          k[key]++
+        })
+        if (live) setRec({ all, kind })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [chatId, vs])
+  return rec
+}
+
+const NUDGED = 'bubbles.gameNudges'
+function nudgeLeft(gameId: string) {
+  try {
+    const m = JSON.parse(localStorage.getItem(NUDGED) || '{}') as Record<string, number>
+    return Math.max(0, (m[gameId] ?? 0) + 5 * 60e3 - Date.now())
+  } catch {
+    return 0
+  }
+}
+async function nudge(c: Chat, g: GameDoc) {
+  if (nudgeLeft(g.id)) return toast('You just nudged them. Give them a minute 😅')
+  try {
+    const m = JSON.parse(localStorage.getItem(NUDGED) || '{}') as Record<string, number>
+    m[g.id] = Date.now()
+    localStorage.setItem(NUDGED, JSON.stringify(m))
+  } catch {
+    /* storage full: nudge anyway */
+  }
+  await postMessage(c, { game: { id: g.id, kind: g.kind, note: 'nudged you 👉 your turn' }, label: `🎮 ${GAMES[g.kind]?.name ?? 'Game'}: your turn 👉` })
+  toast('Nudged 👉')
+}
+
+const HOW_SEEN = 'bubbles.gameHowSeen'
+function HowTo({ kind, onClose }: { kind: string; onClose: () => void }) {
+  const def = GAMES[kind]
+  const Thumb = def.Thumb
+  return (
+    <div className="game-how" role="dialog" aria-label={`How to play ${def.name}`}>
+      <div className="gh-art">
+        <Thumb />
+      </div>
+      <h3>How to play</h3>
+      <ol>
+        {def.howTo.map((l, i) => (
+          <li key={i} style={{ animationDelay: `${i * 70}ms` }}>
+            {l}
+          </li>
+        ))}
+      </ol>
+      <button className="btn primary" onClick={onClose}>
+        Got it
+      </button>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Board window
 // ---------------------------------------------------------------------------
 function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
   const g = useGame(chatId, gameId)
   const c = useStore((s) => s.chats[chatId])
   useEndScreen(g, true)
+  const [how, setHow] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!g || how !== null) return
+    const seen: string[] = JSON.parse(localStorage.getItem(HOW_SEEN) || '[]')
+    if (!seen.includes(g.kind) && g.status === 'playing') {
+      localStorage.setItem(HOW_SEEN, JSON.stringify([...seen, g.kind]))
+      setHow(true)
+    } else setHow(false)
+  }, [g, how])
   if (g === undefined)
     return (
       <Modal cls="game-modal" title="Loading…">
@@ -172,6 +267,9 @@ function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
       title={
         <span className="game-title">
           <span className="game-emoji">{def.emoji}</span> {def.name}
+          <button className="game-help" onClick={() => setHow(!how)} aria-label="How to play" title="How to play">
+            ?
+          </button>
         </span>
       }
       foot={
@@ -206,7 +304,15 @@ function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
           </div>
         ))}
       </div>
-      <div className={`game-status ${canMove(g) ? 'go' : ''}`}>{statusText(g)}</div>
+      <div className={`game-status ${canMove(g) ? 'go' : ''}`}>
+        {statusText(g)}
+        {playing && g.status === 'playing' && !canMove(g) && (
+          <button className="game-nudge" onClick={() => nudge(c, g)}>
+            Nudge 👉
+          </button>
+        )}
+      </div>
+      {how && <HowTo kind={g.kind} onClose={() => setHow(false)} />}
       <div className="game-board">
         <Board
           state={JSON.parse(g.state)}
@@ -231,6 +337,7 @@ function Picker({ c }: { c: Chat }) {
   const others = c.members.filter((m) => m !== uid)
   const [vs, setVs] = useState(c.type === 'dm' ? otherMember(c) : others.length === 1 ? others[0] : '')
   const [busy, setBusy] = useState('')
+  const rec = useRecord(c.id, vs)
   const go = async (kind: string) => {
     if (!vs) return toast('Pick who to play first')
     setBusy(kind)
@@ -257,12 +364,35 @@ function Picker({ c }: { c: Chat }) {
           </div>
         </div>
       )}
+      {vs && rec && rec.all.w + rec.all.l + rec.all.d > 0 && (
+        <div className="gpick-h2h">
+          <div className={rec.all.w > rec.all.l ? 'lead' : ''}>
+            <UserAvatar uid={me()} size={30} />
+            <b>{rec.all.w}</b>
+            <span>You</span>
+          </div>
+          <small>{rec.all.w === rec.all.l ? 'All square' : rec.all.w > rec.all.l ? "You're ahead 😎" : `${firstName(vs)} leads 😤`}{rec.all.d ? ` · ${rec.all.d} draw${rec.all.d > 1 ? 's' : ''}` : ''}</small>
+          <div className={rec.all.l > rec.all.w ? 'lead' : ''}>
+            <UserAvatar uid={vs} size={30} />
+            <b>{rec.all.l}</b>
+            <span>{firstName(vs)}</span>
+          </div>
+        </div>
+      )}
       <div className="gpick-grid">
         {GAME_LIST.map((d) => (
           <button key={d.id} className="gpick-tile" style={{ '--hue': d.hue } as React.CSSProperties} disabled={!!busy || !vs} onClick={() => go(d.id)}>
-            <span className="gpick-emoji">{d.emoji}</span>
+            <span className="gpick-art">
+              <d.Thumb />
+            </span>
             <b>{d.name}</b>
             <small>{busy === d.id ? 'Starting…' : d.tagline}</small>
+            {rec?.kind[d.id] && (
+              <em className="gpick-rec" title="Your record vs them">
+                {rec.kind[d.id].w}–{rec.kind[d.id].l}
+                {rec.kind[d.id].d ? `–${rec.kind[d.id].d}` : ''}
+              </em>
+            )}
           </button>
         ))}
       </div>
@@ -302,7 +432,9 @@ function LiveCard({ chatId, m }: { chatId: string; m: Message }) {
   return (
     <button className={`game-card ${g && canMove(g) ? 'go' : ''} ${lost ? 'lost' : ''}`} style={{ '--hue': def.hue } as React.CSSProperties} onClick={() => openGame(chatId, m.game!.id)}>
       <div className="gc-head">
-        <span className="gc-emoji">{def.emoji}</span>
+        <span className="gc-art">
+          <def.Thumb />
+        </span>
         <b>{def.name}</b>
         <small>{m.game!.note}</small>
       </div>

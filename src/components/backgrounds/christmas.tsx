@@ -29,7 +29,7 @@ function StarSky() {
   const ref = useCanvasLoop((ctx, size) => {
     const { w, h } = size()
     const r = rng(7)
-    const stars = Array.from({ length: Math.round((w * h) / 2600) }, () => ({
+    const stars = Array.from({ length: Math.round((w * h) / 4200) }, () => ({
       x: r() * w,
       y: Math.pow(r(), 1.6) * h * 0.72,
       s: r() < 0.08 ? 1.6 + r() : 0.5 + r() * 0.9,
@@ -47,9 +47,7 @@ function StarSky() {
         const a = 0.45 + 0.55 * Math.sin(t * s.tw + s.ph) ** 2
         ctx.globalAlpha = a
         ctx.fillStyle = s.c
-        ctx.beginPath()
-        ctx.arc(s.x, s.y, s.s, 0, 6.283)
-        ctx.fill()
+        ctx.fillRect(s.x - s.s / 2, s.y - s.s / 2, s.s, s.s)
         if (s.s > 1.5) {
           // Bright stars get a little cross-shaped glint.
           ctx.globalAlpha = a * 0.5
@@ -82,7 +80,7 @@ function StarSky() {
       }
       ctx.globalAlpha = 1
     }
-  })
+  }, { maxDpr: 1, fps: 24 })
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />
 }
 
@@ -208,6 +206,7 @@ function House({ x, w, h, roof, wall, seed }: { x: number; w: number; h: number;
         const wx = x + ((i + 0.5) * w) / wins - 7
         return (
           <g key={i}>
+            <rect x={wx - 5} y={top + h * 0.28 - 5} width="24" height="26" rx="8" fill="#ffb84d" opacity="0.28" />
             <rect className="xm-win" x={wx} y={top + h * 0.28} width="14" height="16" rx="1.5" style={{ animationDelay: `${-r() * 9}s`, animationDuration: `${5 + r() * 7}s` }} />
             <path d={`M${wx + 7} ${top + h * 0.28} v16 M${wx} ${top + h * 0.28 + 8} h14`} stroke={wall} strokeWidth="1.5" />
             <rect x={wx - 2} y={top + h * 0.28 + 15} width="18" height="3" fill="#f4f8ff" rx="1.5" />
@@ -572,7 +571,7 @@ function Grumble() {
 function Bokeh() {
   const dots = useMemo(() => {
     const r = rng(41)
-    return Array.from({ length: 14 }, () => ({ x: r() * 100, y: 40 + r() * 55, s: 30 + r() * 70, c: BULBS[Math.floor(r() * BULBS.length)], d: r() * 20, dur: 14 + r() * 16 }))
+    return Array.from({ length: 8 }, () => ({ x: r() * 100, y: 40 + r() * 55, s: 30 + r() * 70, c: BULBS[Math.floor(r() * BULBS.length)], d: r() * 20, dur: 14 + r() * 16 }))
   }, [])
   return (
     <div className="xm-bokeh">
@@ -666,23 +665,24 @@ export function ChristmasLights() {
     addEventListener('resize', on)
     return () => removeEventListener('resize', on)
   }, [])
-  const span = 74
+  const span = 66
   const n = Math.ceil(w / span) + 1
   let wire = 'M0 2'
   const bulbs: { x: number; y: number; c: string; i: number }[] = []
   for (let i = 0; i < n; i++) {
     const x0 = i * span
-    wire += ` Q${x0 + span / 2} 20 ${x0 + span} 2`
-    bulbs.push({ x: x0 + span / 2, y: 11, c: BULBS[i % BULBS.length], i })
+    wire += ` Q${x0 + span / 2} 14 ${x0 + span} 2`
+    bulbs.push({ x: x0 + span / 2, y: 7, c: BULBS[i % BULBS.length], i })
   }
   return (
-    <svg className="xm-garland" width={w} height="34" viewBox={`0 0 ${w} 34`}>
+    <svg className="xm-garland" width={w} height="26" viewBox={`0 0 ${w} 26`}>
       <path d={wire} fill="none" stroke="#14301c" strokeWidth="2" />
       {bulbs.map((b) => (
         <g key={b.i} className="xm-gbulb" style={{ color: b.c, animationDelay: `${(b.i % 5) * 0.4}s`, transformOrigin: `${b.x}px ${b.y}px` }}>
-          <rect x={b.x - 3} y={b.y} width="6" height="5" rx="1" fill="#2a3a2c" />
-          <ellipse cx={b.x} cy={b.y + 11} rx="4.6" ry="7" fill="currentColor" />
-          <ellipse cx={b.x - 1.4} cy={b.y + 9} rx="1.3" ry="2.6" fill="#fff" opacity="0.6" />
+          <circle cx={b.x} cy={b.y + 9} r="9" fill="currentColor" opacity="0.22" />
+          <rect x={b.x - 2.5} y={b.y} width="5" height="4" rx="1" fill="#2a3a2c" />
+          <ellipse cx={b.x} cy={b.y + 9} rx="3.6" ry="5.4" fill="currentColor" />
+          <ellipse cx={b.x - 1.1} cy={b.y + 7.5} rx="1" ry="2" fill="#fff" opacity="0.6" />
         </g>
       ))}
     </svg>

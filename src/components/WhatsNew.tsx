@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.5.0'
+export const APP_VERSION = '2.6.0'
 
 interface Note {
   icon: string
@@ -19,104 +19,40 @@ interface Note {
 
 const NOTES: Note[] = [
   {
-    icon: '🎮',
-    hue: 140,
-    title: 'Mini games',
+    icon: '💗',
+    hue: 330,
+    title: 'Heartbeats',
     text: (
       <>
-        Tap <b>🎮</b> next to GIF to challenge someone to <b>Tic-Tac-Toe</b>, <b>Four in a Row</b>, <b>Dots &amp; Boxes</b>, <b>Checkers</b> or <b>Rock Paper Scissors</b>. Moves show up in the chat. Winning is glorious. Losing is… loud. 🤡
+        Tap the <b>heart</b> at the top of a chat to send <b>miss you</b>, <b>hugs</b>, <b>kisses</b> and more, even when they're offline. Hold it to send lots. When they come back, they get a cute surprise showing everything they missed while they were away.
       </>
     ),
     wide: true,
+  },
+  {
+    icon: '🎯',
+    hue: 45,
+    title: '4 new games',
+    text: (
+      <>
+        <b>Flip</b>, <b>Pebbles</b>, <b>Pairs</b> and <b>Darts</b>. Every game has new art, a how-to, and your win/loss record against each person.
+      </>
+    ),
+  },
+  {
+    icon: '👉',
+    hue: 210,
+    title: 'Nudge',
+    text: <>Taking forever on their turn? Open the game and tap <b>Nudge</b>.</>,
   },
   {
     icon: '🎄',
     hue: 0,
-    title: 'Christmas theme',
-    text: (
-      <>
-        A snowy village with a twinkling tree, a sleigh across the moon and a sneaky green gremlin after your presents. Winter got way better snow too.
-      </>
-    ),
-  },
-  {
-    icon: '📌',
-    title: 'Pins, drafts & shortcuts',
-    text: (
-      <>
-        Right-click a chat to <b>Pin</b> it. Unsent messages save as <b>drafts</b>. Press <b>Ctrl+K</b> to jump to any chat, <b>Forward</b> messages, and swipe a message right to reply.
-      </>
-    ),
+    title: 'Christmas, faster',
+    text: <>The Christmas theme runs much smoother and looks festive inside chats too. You may have been… forced. 🎁</>,
     wide: true,
-    hue: 200,
   },
-  {
-    icon: '🎨',
-    title: 'Themes for the whole app',
-    text: (
-      <>
-        11 looks: <b>Synthwave</b>, <b>Deep Sea</b>, <b>Galaxy</b>, <b>Lava Lamp</b>, <b>Midnight Rain</b>, <b>Winter</b>, <b>Retro CRT</b> and more. Chat backgrounds now take on your theme's color and effects. Open <b>Settings → Theme</b>.
-      </>
-    ),
-    wide: true,
-    hue: 280,
-  },
-  {
-    icon: '✨',
-    title: 'Send with effects',
-    text: (
-      <>
-        Hold or right-click <b>send</b> for Slam, Invisible Ink, Echo, Confetti, Fireworks and more.
-      </>
-    ),
-    hue: 320,
-  },
-  {
-    icon: '🔎',
-    title: 'Go back in time',
-    text: (
-      <>
-        Tap the <b>clock</b> at the top of a chat (or just scroll up) to go back to the <b>first messages ever</b>, any day or any week. Tap <b>🔍</b> to search by a word.
-      </>
-    ),
-    wide: true,
-    hue: 200,
-  },
-  {
-    icon: '🩷',
-    title: 'Stickers',
-    text: (
-      <>
-        500+ meme stickers, plus <b>Make a Sticker</b> to cut yourself (or your cat) out of any photo.
-      </>
-    ),
-    wide: true,
-    hue: 340,
-  },
-  {
-    icon: '🎤',
-    title: 'Voice messages',
-    text: (
-      <>
-        Tap the <b>mic</b> to record. Bubbles writes a transcript for you.
-      </>
-    ),
-    hue: 190,
-  },
-  {
-    icon: '📸',
-    title: 'Camera & videos',
-    text: (
-      <>
-        Snap photos or record videos with the <b>camera</b> button, now widescreen. Watch your clip with sound before you send it.
-      </>
-    ),
-    hue: 40,
-  },
-  { icon: '⚡', title: 'Rebuilt & faster', text: 'A brand-new engine. Opens quicker, scrolls smoother.', hue: 210 },
-  { icon: '🛟', title: 'Messages never vanish', text: "If your browser's saved data breaks, Bubbles fixes itself. No more clearing cookies.", wide: true, hue: 150 },
 ]
-
 function GlowCard({ note, i }: { note: Note; i: number }) {
   const ref = useRef<HTMLDivElement>(null)
   return (

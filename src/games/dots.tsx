@@ -1,3 +1,4 @@
+import { DotsThumb } from './art'
 import type { BoardProps, GameDef } from './types'
 
 const N = 4 // boxes per side (5×5 dots)
@@ -93,6 +94,8 @@ export const DotsBoxes: GameDef<S> = {
   emoji: '🟦',
   tagline: 'Close boxes, steal the board',
   hue: 265,
+  Thumb: DotsThumb,
+  howTo: ['Take turns drawing one line between two dots.', 'Close the fourth side of a box and it’s yours, plus you go again.', 'Careful: drawing a box’s third side hands it to them.', 'Most boxes when the grid is full wins.'],
   init: (p) => ({ state: { h: Array((N + 1) * N).fill(0), v: Array(N * (N + 1)).fill(0), box: Array(N * N).fill(0), last: '' }, turn: p[0] }),
   Board,
 }

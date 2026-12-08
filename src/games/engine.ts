@@ -64,7 +64,7 @@ export async function playMove<S>(c: Chat, gameId: string, update: (fresh: S) =>
     return
   }
   const o = outcome as Next<S> | null
-  if (!o) return
+  if (!o || (o.quiet && !o.winner)) return
   const note = o.winner === 'draw' ? "it's a draw" : o.winner === me ? 'won 🎉' : o.winner ? 'lost' : o.note || 'played'
   await postMessage(c, { game: { id: gameId, kind, note }, label: `🎮 ${GAMES[kind]?.name ?? 'Game'}: ${note}` })
 }

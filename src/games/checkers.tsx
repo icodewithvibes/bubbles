@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { CheckerPiece, CheckersThumb } from './art'
 import type { BoardProps, GameDef } from './types'
 
 // 8×8, row 0 at the top. First player is red ('r', starts at the bottom, moves up),
@@ -123,7 +124,11 @@ function Board({ state, players, me, canMove, mini, play }: BoardProps<S>) {
               onClick={() => tap(i)}
               aria-label={p ? `${side(p) === 'r' ? 'Red' : 'Black'}${p === p.toUpperCase() ? ' king' : ''}` : 'Empty square'}
             >
-              {p && <i className={`ck-pc ${side(p)} ${p === p.toUpperCase() ? 'king' : ''} ${movable ? 'can' : ''}`} />}
+              {p && (
+                <i className={`ck-pc ${movable ? 'can' : ''}`}>
+                  <CheckerPiece side={side(p) as 'r' | 'b'} king={p === p.toUpperCase()} />
+                </i>
+              )}
             </button>
           )
         })}
@@ -138,6 +143,8 @@ export const Checkers: GameDef<S> = {
   emoji: '⚫',
   tagline: 'Jump, chain, get a king',
   hue: 20,
+  Thumb: CheckersThumb,
+  howTo: ['Move diagonally forward onto dark squares.', 'Jump over their piece to take it. If you can jump, you must.', 'Keep jumping with the same piece while you can.', 'Reach the far side to get a king, which moves both ways.', 'Take all their pieces or leave them stuck to win.'],
   init: (p) => ({ state: { b: initial(), chain: -1, last: null }, turn: p[0] }),
   Board,
 }

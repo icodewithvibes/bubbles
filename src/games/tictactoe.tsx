@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { OMark, TttThumb, XMark } from './art'
 import type { BoardProps, GameDef } from './types'
 
 interface S {
@@ -48,9 +49,9 @@ function Board({ state, players, me, canMove, mini, play }: BoardProps<S>) {
           aria-label={v ? `${v} at ${i + 1}` : `Square ${i + 1}`}
         >
           {v === 'X' ? (
-            <svg viewBox="0 0 40 40"><path d="M10 10l20 20M30 10L10 30" /></svg>
+            <XMark />
           ) : v === 'O' ? (
-            <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" /></svg>
+            <OMark />
           ) : !mini && canMove ? (
             <small>{i + 1}</small>
           ) : null}
@@ -66,6 +67,8 @@ export const TicTacToe: GameDef<S> = {
   emoji: '❌',
   tagline: 'Three in a row wins',
   hue: 210,
+  Thumb: TttThumb,
+  howTo: ['Take turns placing your mark.', 'Three in a row (across, down or diagonal) wins.', 'Keyboard: keys 1–9 pick a square, like a phone keypad.'],
   init: (p) => ({ state: { b: Array(9).fill(''), last: -1 }, turn: p[0] }),
   Board,
 }

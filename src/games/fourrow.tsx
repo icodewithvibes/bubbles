@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { FourThumb } from './art'
 import type { BoardProps, GameDef } from './types'
 
 const W = 7
@@ -102,6 +103,8 @@ export const FourRow: GameDef<S> = {
   emoji: '🔴',
   tagline: 'Drop discs, line up four',
   hue: 350,
+  Thumb: FourThumb,
+  howTo: ['Drop a disc into a column. It falls to the lowest free spot.', 'Line up four of yours across, down or diagonally to win.', 'Block their lines before they get there.', 'Keyboard: 1–7, or ← → and Enter.'],
   init: (p) => ({ state: { b: Array(W * H).fill(0), last: -1 }, turn: p[0] }),
   Board,
 }

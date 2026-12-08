@@ -1,5 +1,7 @@
+import type * as React from 'react'
 import { useEffect } from 'react'
 
+import { PaperArt, RockArt, RpsThumb, ScissorsArt } from './art'
 import type { BoardProps, GameDef } from './types'
 
 // Rock Paper Scissors, first to 2. Both pick at the same time (turn '*'); a
@@ -14,6 +16,11 @@ interface S {
 }
 const ICON: Record<Pick, string> = { r: '🪨', p: '📄', s: '✂️' }
 const NAME: Record<Pick, string> = { r: 'Rock', p: 'Paper', s: 'Scissors' }
+const ART: Record<Pick, (p: { w?: number }) => React.JSX.Element> = { r: RockArt, p: PaperArt, s: ScissorsArt }
+const Art = ({ k }: { k: Pick }) => {
+  const A = ART[k]
+  return <A />
+}
 const beats = (a: Pick, b: Pick) => (a === 'r' && b === 's') || (a === 'p' && b === 'r') || (a === 's' && b === 'p')
 
 function Board({ state, players, me, canMove, mini, play }: BoardProps<S>) {
@@ -54,9 +61,9 @@ function Board({ state, players, me, canMove, mini, play }: BoardProps<S>) {
       </div>
       {state.last && (
         <div className="rps-last">
-          <span title={NAME[state.last[me]]}>{ICON[state.last[me]]}</span>
+          <span className="rps-l me" title={NAME[state.last[me]]}><Art k={state.last[me]} /></span>
           <small>{beats(state.last[me], state.last[them]) ? 'You won that round' : beats(state.last[them], state.last[me]) ? 'They won that round' : 'Tie'}</small>
-          <span title={NAME[state.last[them]]}>{ICON[state.last[them]]}</span>
+          <span className="rps-l them" title={NAME[state.last[them]]}><Art k={state.last[them]} /></span>
         </div>
       )}
       {!mini && (
@@ -64,7 +71,7 @@ function Board({ state, players, me, canMove, mini, play }: BoardProps<S>) {
           <div className="rps-picks">
             {(['r', 'p', 's'] as Pick[]).map((k, i) => (
               <button key={k} className={`rps-btn ${state.picks[me] === k ? 'on' : ''}`} disabled={!canMove || picked} onClick={() => pick(k)} aria-label={NAME[k]}>
-                <span>{ICON[k]}</span>
+                <span className="rps-pic"><Art k={k} /></span>
                 <small>
                   {NAME[k]} <kbd>{i + 1}</kbd>
                 </small>
@@ -84,6 +91,8 @@ export const RockPaperScissors: GameDef<S> = {
   emoji: '✂️',
   tagline: 'Best of three, picks stay secret',
   hue: 140,
+  Thumb: RpsThumb,
+  howTo: ['You both pick in secret. Picks show once you both lock in.', 'Rock smashes scissors, scissors cut paper, paper wraps rock.', 'First to win 2 rounds takes it.', 'Keyboard: 1, 2, 3 (or R, P, S).'],
   init: () => ({ state: { picks: {}, score: {}, last: null, round: 1 }, turn: '*' }),
   waiting: (s, me) => !!s.picks[me],
   Board,

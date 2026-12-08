@@ -47,6 +47,7 @@ import { openEmojiPicker, openGifPicker } from './Pickers'
 import { SearchPanel, TimeTravelOverlay } from './Search'
 import { openStickerPicker, stickerUrl } from './Stickers'
 import { GameCard, openGamePicker } from '@/games/ui'
+import { BeatsButton } from './Beats'
 import { ChatAvatar, Ic, Logo, Modal, Moon, Rich, UserAvatar, closePopover, isPopoverOpen, openMenu, openPopover } from './ui'
 
 const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
@@ -639,6 +640,7 @@ function ChatHead({ c }: { c: Chat }) {
         </span>
       </button>
       <span className="ch-actions">
+        {dm && <BeatsButton c={c} />}
         {dm && (
           <button className="icon-btn ch-call" title="Video call" onClick={() => startCall(c.id, other)}>
             <Ic name="video" />

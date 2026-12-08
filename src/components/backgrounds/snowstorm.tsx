@@ -118,7 +118,9 @@ export function SnowStorm({ density = 1, pile = false, crystals = true }: { dens
     const dots = [1.2, 1.8, 2.6, 3.4].map(dotSprite)
     const xtals = [0, 1, 2, 3].flatMap((v) => [7, 10, 14].map((r) => crystalSprite(r, v)))
     const bokeh = bokehSprite(60)
-    const n = Math.round(Math.min(460, (w * h) / 4200) * density)
+    // Fewer flakes on modest machines (most Chromebooks).
+    const weak = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
+    const n = Math.round(Math.min(weak ? 200 : 320, (w * h) / (weak ? 7000 : 5200)) * density)
     const make = (top: boolean, keep?: Flake['kind']): Flake => {
       const roll = keep === undefined ? Math.random() : [0.2, 0.7, 0.95, 0.99][keep]
       // 0 far speck, 1 mid soft flake, 2 near crystal, 3 lens bokeh
@@ -156,6 +158,9 @@ export function SnowStorm({ density = 1, pile = false, crystals = true }: { dens
     let nextGust = 6 + Math.random() * 8
     let mouseWind = 0
 
+    const heapGrad = ctx.createLinearGradient(0, h - MAX, 0, h)
+    heapGrad.addColorStop(0, 'rgba(255,255,255,0.97)')
+    heapGrad.addColorStop(1, 'rgba(205,222,245,0.95)')
     const drawHeap = () => {
       ctx.beginPath()
       ctx.moveTo(-COL, h + 2)
@@ -171,10 +176,7 @@ export function SnowStorm({ density = 1, pile = false, crystals = true }: { dens
       }
       ctx.lineTo(w + COL, h + 2)
       ctx.closePath()
-      const g = ctx.createLinearGradient(0, h - MAX, 0, h)
-      g.addColorStop(0, 'rgba(255,255,255,0.97)')
-      g.addColorStop(1, 'rgba(205,222,245,0.95)')
-      ctx.fillStyle = g
+      ctx.fillStyle = heapGrad
       ctx.fill()
       ctx.strokeStyle = 'rgba(180,205,240,0.6)'
       ctx.lineWidth = 1
@@ -265,6 +267,6 @@ export function SnowStorm({ density = 1, pile = false, crystals = true }: { dens
         }
       }
     }
-  })
+  }, { maxDpr: 1.25 })
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />
 }
