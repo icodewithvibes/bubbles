@@ -553,6 +553,8 @@ export function postMessage(
     effect,
     media,
     sticker,
+    game,
+    label: customLabel,
     id,
   }: {
     text?: string
@@ -562,6 +564,9 @@ export function postMessage(
     effect?: string
     media?: Message["media"]
     sticker?: string
+    game?: Message['game']
+    /** Chat-list text when there is no message text (games). */
+    label?: string
     /** Pre-allocated id (media uploads use it as their Storage folder). */
     id?: string
   },
@@ -575,7 +580,8 @@ export function postMessage(
   if (effect) msg.effect = effect
   if (media) msg.media = media
   if (sticker) msg.sticker = sticker
-  const label = sticker ? "🩷 Sticker" : media ? MEDIA_LABEL[media.kind] : image ? (isGif(image) ? 'GIF' : '📷 Photo') : ''
+  if (game) msg.game = game
+  const label = customLabel ? customLabel : sticker ? "🩷 Sticker" : media ? MEDIA_LABEL[media.kind] : image ? (isGif(image) ? 'GIF' : '📷 Photo') : ''
   if (get().urgentNext && !system) {
     msg.urgent = true
     set({ urgentNext: false })

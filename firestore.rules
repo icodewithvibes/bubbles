@@ -164,6 +164,36 @@ service cloud.firestore {
           && request.resource.data.wallpaper.size() < 800000;
       }
 
+      // v2.5: turn-based mini games between two members.
+      match /games/{gameId} {
+        function members() { return get(/databases/$(database)/documents/chats/$(chatId)).data.members; }
+        allow read: if signedIn() && me() in members();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['kind', 'players', 'state', 'turn', 'status', 'winner', 'moves', 'by', 'createdAt', 'updatedAt'])
+          && request.resource.data.players is list
+          && request.resource.data.players.size() == 2
+          && request.resource.data.players[0] == me()
+          && request.resource.data.players[1] != me()
+          && me() in members()
+          && request.resource.data.players[1] in members()
+          && request.resource.data.kind is string && request.resource.data.kind.size() <= 20
+          && request.resource.data.state is string && request.resource.data.state.size() < 20000
+          && request.resource.data.status == 'playing'
+          && request.resource.data.moves == 0
+          && request.resource.data.by == me();
+        allow update: if signedIn()
+          && me() in resource.data.players
+          && resource.data.status == 'playing'
+          && (resource.data.turn == me() || resource.data.turn == '*')
+          && changed().hasOnly(['state', 'turn', 'status', 'winner', 'moves', 'by', 'updatedAt'])
+          && request.resource.data.moves == resource.data.moves + 1
+          && request.resource.data.by == me()
+          && request.resource.data.state is string && request.resource.data.state.size() < 20000
+          && request.resource.data.status in ['playing', 'done']
+          && (request.resource.data.winner == null || request.resource.data.winner == 'draw' || request.resource.data.winner in resource.data.players);
+        allow delete: if false;
+      }
+
       match /messages/{msgId} {
         function chatAfter() { return getAfter(/databases/$(database)/documents/chats/$(chatId)).data; }
         function chatNow() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
@@ -173,7 +203,14 @@ service cloud.firestore {
           && me() in chatAfter().members
           && request.resource.data.senderId == me()
           && request.resource.data.createdAt == request.time
-          && request.resource.data.keys().hasOnly(['senderId', 'createdAt', 'text', 'image', 'replyTo', 'system', 'urgent', 'effect', 'media', 'sticker'])
+          && request.resource.data.keys().hasOnly(['senderId', 'createdAt', 'text', 'image', 'replyTo', 'system', 'urgent', 'effect', 'media', 'sticker', 'game'])
+          // v2.5: a mini-game card pointing at chats/{chatId}/games/{id}.
+          && (!('game' in request.resource.data) || (
+            request.resource.data.game is map
+            && request.resource.data.game.keys().hasOnly(['id', 'kind', 'note'])
+            && request.resource.data.game.id is string && request.resource.data.game.id.size() <= 40
+            && request.resource.data.game.kind is string && request.resource.data.game.kind.size() <= 20
+            && request.resource.data.game.note is string && request.resource.data.game.note.size() <= 80))
           // v2: a sticker (Tenor URL or a small custom sticker image).
           && (!('sticker' in request.resource.data) || (request.resource.data.sticker is string && request.resource.data.sticker.size() < 400000))
           && request.resource.data.text is string

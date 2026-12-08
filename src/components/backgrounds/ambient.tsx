@@ -1,10 +1,11 @@
 // Original lightweight backgrounds: Lava Lamp, Midnight Rain, Winter, Retro CRT.
 import { useEffect, useMemo, useRef } from 'react'
+import { SnowStorm } from './snowstorm'
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Runs `draw(dt)` every frame while the tab is visible; pauses otherwise. */
-function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () => { w: number; h: number }) => (dt: number) => void) {
+export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () => { w: number; h: number }) => (dt: number) => void) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
@@ -215,7 +216,7 @@ export function Winter() {
       <div className="aurora a2" />
       <div className="aurora a3" />
       <div className="winter-hills" />
-      <Snow />
+      <SnowStorm pile />
     </div>
   )
 }

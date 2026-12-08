@@ -43,13 +43,39 @@ const CrtBg = lazy(() => import('./components/backgrounds/ambient').then((m) => 
 const amb = () => import('./components/backgrounds/ambient')
 const motes = (props: { colors: string[]; drift?: 'up' | 'down' | 'still'; glyphs?: string; count?: number }) =>
   lazy(() => amb().then((m) => ({ default: () => <m.Motes {...props} /> })))
-const SnowFx = lazy(() => amb().then((m) => ({ default: m.Snow })))
+const SnowFx = lazy(() => import('./components/backgrounds/snowstorm').then((m) => ({ default: () => <m.SnowStorm density={0.75} /> })))
+const xmas = () => import('./components/backgrounds/christmas')
+const ChristmasBg = lazy(() => xmas().then((m) => ({ default: m.ChristmasScene })))
+const ChristmasFx = lazy(() => xmas().then((m) => ({ default: m.ChristmasParticles })))
+const ChristmasTop = lazy(() => xmas().then((m) => ({ default: m.ChristmasLights })))
+
+function sleeps() {
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  let x = new Date(now.getFullYear(), 11, 25)
+  if (today > x) x = new Date(now.getFullYear() + 1, 11, 25)
+  const d = Math.round((+x - +today) / 864e5)
+  return d === 0 ? 'Merry Christmas! 🎄' : `${d} sleep${d === 1 ? '' : 's'} till Christmas 🎄`
+}
 const RainFx = lazy(() => amb().then((m) => ({ default: m.RainFall })))
 const ScanFx = lazy(() => amb().then((m) => ({ default: m.Scanlines })))
 const BubblesFx = lazy(() => import('./components/backgrounds/deepsea').then((m) => ({ default: m.RisingBubbles })))
 
 export const THEMES: AppTheme[] = [
   { id: 'default', name: 'Classic', tagline: 'The original iMessage look', preview: 'linear-gradient(135deg,#5ac8fa,#0a64ff)' },
+  {
+    id: 'christmas',
+    tint: '#c8202f',
+    Particles: ChristmasFx,
+    name: 'Christmas',
+    get tagline() {
+      return `Snowy village, twinkling tree, a sneaky gremlin · ${sleeps()}`
+    },
+    preview:
+      'radial-gradient(circle at 78% 22%,#fff6c8 0 4%,transparent 5%),radial-gradient(circle at 20% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 55% 18%,#fff 0 1px,transparent 2px),radial-gradient(circle at 30% 80%,#ff4d4d 0 3%,transparent 4%),radial-gradient(circle at 50% 72%,#ffd23f 0 3%,transparent 4%),radial-gradient(circle at 70% 82%,#4dff88 0 3%,transparent 4%),linear-gradient(180deg,#0a1330 0%,#16294f 55%,#e9f0ff 56%,#cfdcf5 100%)',
+    Background: ChristmasBg,
+    Overlay: ChristmasTop,
+  },
   {
     id: 'glass',
     tint: '#7c3aed',

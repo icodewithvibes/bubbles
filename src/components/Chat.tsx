@@ -46,6 +46,7 @@ import { CameraButton, MediaContent, MicButton, UploadBar, sendFiles } from './M
 import { openEmojiPicker, openGifPicker } from './Pickers'
 import { SearchPanel, TimeTravelOverlay } from './Search'
 import { openStickerPicker, stickerUrl } from './Stickers'
+import { GameCard, openGamePicker } from '@/games/ui'
 import { ChatAvatar, Ic, Logo, Modal, Moon, Rich, UserAvatar, closePopover, isPopoverOpen, openMenu, openPopover } from './ui'
 
 const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
@@ -137,10 +138,10 @@ function openMsgMenu(m: Message, anchor: Element, at?: { x: number; y: number })
     [
       { id: 'react', label: 'Add Reaction', icon: <Ic name="smile" />, run: () => setTimeout(() => openTapback(m, content), 0) },
       { id: 'reply', label: 'Reply', icon: <Ic name="reply" />, run: () => startReply(m) },
-      mine && !m.image && !m.media && !m.sticker && { id: 'edit', label: 'Edit', icon: <Ic name="pencil" />, run: () => startEdit(m) },
+      mine && !m.image && !m.media && !m.sticker && !m.game && { id: 'edit', label: 'Edit', icon: <Ic name="pencil" />, run: () => startEdit(m) },
       !!m.effect && m.effect !== 'invisible' && { id: 'replay', label: `Replay ${effectLabel(m.effect)}`, icon: <span>✨</span>, run: () => replayEffect(m) },
       !!m.text && { id: 'copy', label: 'Copy Text', icon: <Ic name="copy" />, run: () => void navigator.clipboard.writeText(m.text).then(() => toast('Copied')) },
-      { id: 'forward', label: 'Forward…', icon: <Ic name="forward" />, run: () => openForward(m) },
+      !m.game && { id: 'forward', label: 'Forward…', icon: <Ic name="forward" />, run: () => openForward(m) },
       mine && '-',
       mine && { id: 'unsend', label: 'Unsend', icon: <Ic name="trash" />, danger: true, run: () => unsend(m) },
     ],
@@ -208,7 +209,7 @@ function swipeToReply(m: Message) {
 // ============================================================================
 // Rows
 // ============================================================================
-const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }: { m: Message; mine: boolean; start: boolean; end: boolean; group: boolean; uid: string }) {
+const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, gameLatest }: { m: Message; mine: boolean; start: boolean; end: boolean; group: boolean; uid: string; gameLatest?: boolean }) {
   const bubbleFx = isBubbleEffect(m.effect) ? m.effect : undefined
   // Bubble effects play once per device, the first time the message shows up.
   const [play, setPlay] = useState(() => !!bubbleFx && bubbleFx !== 'invisible' && !fxSeen(m.id))
@@ -234,7 +235,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }:
     return () => window.removeEventListener('bubbles:replay', replay)
   }, [m.id])
   const fxClass = bubbleFx ? `fx-${bubbleFx} ${play ? 'fx-play' : ''} ${revealed ? 'revealed' : ''}` : ''
-  const jumbo = !m.image && !m.media && !m.sticker && isEmojiOnly(m.text)
+  const jumbo = !m.image && !m.media && !m.sticker && !m.game && isEmojiOnly(m.text)
   const reactions = Object.entries(m.reactions ?? {})
   const grouped: Record<string, string[]> = {}
   reactions.forEach(([u, e]) => (grouped[e] ||= []).push(u))
@@ -289,7 +290,9 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }:
             if (sp) sp.classList.add('shown')
           }}
         >
-          {m.sticker ? (
+          {m.game ? (
+            <GameCard m={m} latest={!!gameLatest} />
+          ) : m.sticker ? (
             <img className={`sticker-img ${fxClass}`} src={stickerUrl(m.sticker)} alt="Sticker" draggable={false} />
           ) : m.image ? (
             <>
@@ -329,7 +332,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid }:
             <button title="Reply" onClick={() => startReply(m)}>
               <Ic name="reply" />
             </button>
-            {mine && !m.image && !m.media && !m.sticker && (
+            {mine && !m.image && !m.media && !m.sticker && !m.game && (
               <button title="Edit" onClick={() => startEdit(m)}>
                 <Ic name="pencil" />
               </button>
@@ -391,6 +394,9 @@ function Rows({ c }: { c: Chat }) {
   msgs.forEach((m, i) => {
     if (m.senderId === uid && !m.system && !m.deleted) lastMineIdx = i
   })
+  // Only the newest card of each game is live; earlier moves collapse to one line.
+  const gameLast = new Map<string, string>()
+  msgs.forEach((m) => m.game && gameLast.set(m.game.id, m.id))
   // Read receipts sit under your newest message, as long as nobody has replied since.
   const showReceiptAt = lastMineIdx !== -1 && msgs.slice(lastMineIdx + 1).every((m) => m.system || m.senderId === uid) ? lastMineIdx : -1
   const out: ReactNode[] = []
@@ -418,7 +424,7 @@ function Rows({ c }: { c: Chat }) {
     const joins = (a: Message | undefined, b: Message, dt: number) => !!a && !a.system && !a.deleted && a.senderId === b.senderId && dt < GROUP_GAP
     const start = stamp || !joins(prev, m, t - pt)
     const end = !next || !joins(next, m, nt - t) || nt - t > STAMP_GAP
-    out.push(<MessageRow key={m.id} m={m} mine={m.senderId === uid} start={start} end={end} group={group} uid={uid} />)
+    out.push(<MessageRow key={m.id} m={m} mine={m.senderId === uid} start={start} end={end} group={group} uid={uid} gameLatest={!!m.game && gameLast.get(m.game.id) === m.id} />)
     if (i === showReceiptAt)
       out.push(
         <div key="receipt" className="receipt">
@@ -837,6 +843,9 @@ function Composer({ c }: { c: Chat }) {
         </button>
         <button className="comp-plus comp-gif" title="GIFs" data-keep-pop onClick={(e) => (isPopoverOpen('gif-pop') ? closePopover() : openGifPicker(e.currentTarget, sendGif))}>
           GIF
+        </button>
+        <button className="comp-plus comp-games" title="Games" onClick={() => openGamePicker(c)}>
+          🎮
         </button>
         <div className="comp-field">
           <textarea

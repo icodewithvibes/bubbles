@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.4.0'
+export const APP_VERSION = '2.5.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,27 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '🎮',
+    hue: 140,
+    title: 'Mini games',
+    text: (
+      <>
+        Tap <b>🎮</b> next to GIF to challenge someone to <b>Tic-Tac-Toe</b>, <b>Four in a Row</b>, <b>Dots &amp; Boxes</b>, <b>Checkers</b> or <b>Rock Paper Scissors</b>. Moves show up in the chat. Winning is glorious. Losing is… loud. 🤡
+      </>
+    ),
+    wide: true,
+  },
+  {
+    icon: '🎄',
+    hue: 0,
+    title: 'Christmas theme',
+    text: (
+      <>
+        A snowy village with a twinkling tree, a sleigh across the moon and a sneaky green gremlin after your presents. Winter got way better snow too.
+      </>
+    ),
+  },
   {
     icon: '📌',
     title: 'Pins, drafts & shortcuts',

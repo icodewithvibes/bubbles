@@ -62,6 +62,8 @@ export interface Message {
   /** iMessage-style send effect (bubble or screen). */
   effect?: string
   media?: Media
+  /** A mini-game card: which game, and what just happened. */
+  game?: { id: string; kind: string; note: string }
   /** Sticker image (Tenor URL or a custom sticker data URL). */
   sticker?: string
   /** Whisper transcript of a voice message. */
