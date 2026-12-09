@@ -128,7 +128,7 @@
 @keyframes xm-wave { 0%, 60%, 100% { transform: rotate(0); } 68% { transform: rotate(-14deg); } 76% { transform: rotate(6deg); } 84% { transform: rotate(-12deg); } 92% { transform: rotate(4deg); } }
 .xm-scarf-tail { animation: xm-scarf 2.2s ease-in-out infinite alternate; transform-origin: 128px 140px; }
 @keyframes xm-scarf { from { transform: rotate(-4deg) skewX(-3deg); } to { transform: rotate(7deg) skewX(4deg); } }
-.xm-sign { font: 800 11px/1 system-ui, sans-serif; fill: #fff4d6; }
+.xm-sign { font: 800 11px/1 "Inter Variable", Inter, sans-serif; fill: #fff4d6; }
 .xm-sign-a { font-size: 12px; }
 
 /* Grumble peeks from behind the tree, ducks, then later sneaks across with the loot. */

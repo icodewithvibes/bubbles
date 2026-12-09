@@ -51,7 +51,7 @@
   --panel: rgba(0, 10, 4, 0.82); --panel-main: rgba(0, 8, 3, 0.35); --panel-blur: 0px;
   color-scheme: dark;
 }
-:root[data-app-theme="matrix"] body { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+:root[data-app-theme="matrix"] body { font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :root[data-app-theme="matrix"] .bubble { font-size: 14px; }
 :root[data-app-theme="matrix"] .mine .bubble { background: rgba(22, 163, 74, 0.92); color: #eaffef; box-shadow: 0 0 12px rgba(57, 255, 104, 0.25); }
 :root[data-app-theme="matrix"] .theirs .bubble { border: 1px solid rgba(57, 255, 104, 0.25); }

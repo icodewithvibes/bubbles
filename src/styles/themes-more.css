@@ -156,7 +156,7 @@
   --panel: rgba(16, 9, 0, 0.82); --panel-main: rgba(18, 10, 0, 0.35); --panel-blur: 0px;
   color-scheme: dark;
 }
-:root[data-app-theme="crt"] body { font-family: "VT323", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+:root[data-app-theme="crt"] body { font-family: "VT323", "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :root[data-app-theme="crt"] .bubble { text-shadow: 0 0 6px rgba(255, 176, 0, 0.55); font-size: 14px; }
 :root[data-app-theme="crt"] .mine .bubble { background: #ffb000; color: #1a0f00; text-shadow: none; }
 :root[data-app-theme="crt"] .theirs .bubble { border: 1px solid rgba(255, 176, 0, 0.35); }

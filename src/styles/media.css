@@ -139,3 +139,20 @@
 .cam-shutter:disabled { opacity: .4; }
 .cam-flip { color: #fff; font-size: 22px; width: 44px; height: 44px; }
 .comp-camera svg { width: 19px; height: 19px; }
+
+/* v2.9.1: camera fits any screen. The stage gets a real height (never taller
+   than the window minus the controls), the video fills it absolutely, and the
+   shutter row can never be pushed off or covered. */
+.modal.camera-modal { max-height: calc(100dvh - 16px); }
+.cam-stage {
+  flex: 1 1 auto; min-height: 0; aspect-ratio: auto; max-height: none; overflow: hidden;
+  height: min(calc(min(1100px, 100vw - 24px) * 9 / 16), calc(100dvh - 16px - 96px));
+}
+.cam-stage > .cam-view, .cam-stage > video, .cam-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam-controls { flex: none; position: relative; z-index: 2; flex-wrap: wrap; row-gap: 10px; min-height: 92px; box-sizing: border-box; }
+.cam-close, .cam-rec { z-index: 3; }
+@media (max-width: 640px) {
+  .cam-stage { height: min(calc((100vw - 24px) * 4 / 3), calc(100dvh - 16px - 96px)); }
+  .cam-controls { gap: 14px; }
+  .cam-controls .btn { min-width: 0; flex: 1; }
+}
