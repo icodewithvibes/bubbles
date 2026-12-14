@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.10.1'
+export const APP_VERSION = '2.10.2'
 
 interface Note {
   icon: string
@@ -24,7 +24,7 @@ const NOTES: Note[] = [
     title: 'New: Share your screen',
     text: (
       <>
-        On a video call, tap the <b>screen</b> button to show them your screen, <b>with sound</b>, in sharp <b>1080p</b> at a smooth <b>60 fps</b>. Your camera stays on beside it. Watching? Go <b>full screen</b>, scroll or pinch to <b>zoom in</b> on small text, and see live quality in the corner. You'll even see a ✓ when they can see your screen.
+        On a video call, tap the <b>screen</b> button to show them your screen, <b>with sound</b>, in sharp <b>1080p</b> at a smooth <b>60 fps</b>. Your camera stays on beside it. Watching? Go <b>full screen</b>, scroll or pinch to <b>zoom in</b> on small text, and see live quality in the corner. You'll even see a ✓ when they can see your screen. Tap <b>pop out</b> to keep them in a little window on top of everything while you share.
       </>
     ),
     wide: true,

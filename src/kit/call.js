@@ -347,6 +347,7 @@ function hangUp(status = 'ended', remote = false) {
   c.extraAudio.forEach((a) => { a.pause(); a.srcObject = null; });
   c.boost?.ac.close().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  closePopOut();
   $('#callRoot .call')?.remove();
   if (!remote && c.created) {
     F.updateDoc(callRef(c.id), { status: c.answered && status === 'missed' ? 'ended' : status, endedAt: F.serverTimestamp() }).catch(() => {});
@@ -372,7 +373,7 @@ function wireChannel(dc) {
     if (!call) return;
     if (m.k === 'cap') showCaption('them', m.id, String(m.text || '').slice(0, 500), !!m.final, !!m.typed);
     else if (m.k === 'pause') { call.screenPaused = !!m.on && !!call.peerScreen; renderStage(); }
-    else if (m.k === 'seen') { if (call.screen) { call.peerSeen = true; renderStatus(); } }
+    else if (m.k === 'seen') { if (call.screen) { call.peerSeen = true; renderStatus(); renderPopOut(); } }
     else if (m.k === 'state') {
       Object.assign(call, { peerMic: !!m.mic, peerCam: !!m.cam, peerCC: !!m.cc, peerScreen: !!m.screen, peerShareLane: m.lane === 1 ? 1 : 0 });
       if (!m.screen) { call.sentSeen = false; call.screenPaused = false; }
@@ -609,6 +610,12 @@ async function startShare() {
   if (c.shareLane === 1) await tuneCamera(true);
   sendState();
   renderCall();
+  // Keep them in view while you share: pop their camera out on top of everything.
+  if (self.documentPictureInPicture && !popOutOpen() && pref('autoPop') !== 'off') {
+    documentPictureInPicture.requestWindow({ width: 300, height: 220 }).then(setupPopOut).catch(() => {
+      ctx.toast(`Tip: tap the pop-out button to keep ${ctx.user(c.peer).displayName || 'them'} on top while you share`, 'info', 5000);
+    });
+  }
   ctx.toast(`Sharing your screen at ${c.shareFps} fps${c.shareSound ? ' with sound' : sound ? '' : ". For sound too, share a tab or your entire screen and turn on 'Share audio'"}`, 'info', c.shareSound ? 3000 : 6500);
   // "Can you see my screen?" answered for you: their app says so once the first frame shows.
   c.timers.push(setTimeout(() => { if (call === c && c.screen === stream && !c.peerSeen) renderStatus(); }, 8000));
@@ -970,7 +977,7 @@ function renderCall() {
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-call]');
       if (!b || !call) return;
-      ({ mic: toggleMic, cam: toggleCam, cc: toggleCC, type: toggleType, share: () => (call.screen ? stopShare() : startShare()), fps: toggleShareFps, fs: toggleFullscreen, fit: resetZoom, end: () => hangUp(call.answered ? 'ended' : 'missed') })[b.dataset.call]?.();
+      ({ mic: toggleMic, cam: toggleCam, cc: toggleCC, type: toggleType, share: () => (call.screen ? stopShare() : startShare()), fps: toggleShareFps, fs: toggleFullscreen, fit: resetZoom, pop: popOut, end: () => hangUp(call.answered ? 'ended' : 'missed') })[b.dataset.call]?.();
     });
     const form = $('#callType', el);
     const input = $('input', form);
@@ -1071,13 +1078,16 @@ function renderStatus() {
 }
 
 function renderControls() {
+  renderPopOut();
   const bar = $('#callBar');
   if (!bar || !call) return;
+  const live = call.status === 'active' || call.status === 'reconnecting';
   bar.innerHTML = `
     <button class="call-btn ${call.micOn ? '' : 'off'}" data-call="mic" title="${call.micOn ? 'Mute' : 'Unmute'}" aria-pressed="${!call.micOn}">${call.micOn ? I.mic : I.micOff}</button>
     <button class="call-btn ${call.camOn ? '' : 'off'}" data-call="cam" title="${call.camOn ? 'Turn camera off' : 'Turn camera on'}" aria-pressed="${!call.camOn}">${call.camOn ? I.video : I.videoOff}</button>
     ${canShare() ? `<button class="call-btn ${call.screen ? 'on' : ''}" data-call="share" title="${call.screen ? 'Stop sharing your screen' : 'Share your screen'}" aria-pressed="${!!call.screen}">${SCREEN_ICON}</button>
     <button class="call-fps ${call.shareFps >= 60 ? 'smooth' : ''}" data-call="fps" title="${call.shareFps >= 60 ? '60 fps: smoothest, best for games and video. Tap for 30 fps (sharper text)' : '30 fps: sharper text. Tap for 60 fps (smoothest)'}">${call.shareFps}<small>fps</small></button>` : ''}
+    ${canPopOut() && live ? `<button class="call-btn ${popOutOpen() ? 'on' : ''}" data-call="pop" title="${popOutOpen() ? 'Close the pop-out' : 'Pop out: keep them in a small window on top of everything'}" aria-pressed="${popOutOpen()}">${POP_ICON}</button>` : ''}
     <button class="call-btn ${call.typing ? 'on' : ''}" data-call="type" title="${call.typing ? 'Back to voice captions' : 'Type instead of talking'}" aria-pressed="${call.typing}">${I.keyboard}</button>
     <button class="call-btn ${call.ccOn ? 'on' : ''}" data-call="cc" title="${call.ccOn ? 'Hide captions' : 'Show captions'}" aria-pressed="${call.ccOn}">${I.cc}</button>
     <button class="call-btn end" data-call="end" title="${call.answered ? 'End call' : 'Cancel'}">${I.phoneOff}</button>`;
@@ -1101,6 +1111,115 @@ function renderCaptions() {
     ? `${lines.map((l) => `<p class="cc-line ${l.who} ${l.final ? '' : 'interim'} ${l.typed ? 'typed' : ''}"><b>${l.typed ? '⌨︎ ' : ''}${l.who === 'me' ? 'You' : esc(ctx.user(call.peer).displayName || 'Them')}</b> ${esc(l.text)}</p>`).join('')}${note ? `<p class="cc-note">${note}</p>` : ''}`
     : `<p class="cc-note">${call.typing ? 'Type below. They see your words as you type.' : 'Captions are on. Start talking.'}</p>`;
 }
+
+// ============================================================================
+// Pop out: their camera in a small always-on-top window you can drag anywhere, even onto
+// another monitor, and resize. Handy while sharing your screen, when Bubbles is hidden
+// behind whatever you're showing. Uses Chrome's floating window where it exists (with your
+// mic, screen and hang-up buttons in it); elsewhere the browser's own video pop-out.
+// ============================================================================
+let pipWin = null;
+const canPopOut = () => !!(self.documentPictureInPicture || document.pictureInPictureEnabled);
+const popOutOpen = () => !!pipWin || !!document.pictureInPictureElement;
+
+const PIP_CSS = `
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0b0b0e; color: #fff; overflow: hidden; font: 500 13px/1.3 system-ui, sans-serif; }
+  body { display: grid; place-items: center; user-select: none; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(1); background: #000; }
+  .who { position: fixed; left: 10px; top: 8px; z-index: 2; padding: 3px 9px; border-radius: 99px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(10px); font-weight: 600; }
+  .off { display: grid; justify-items: center; gap: 8px; color: rgba(255, 255, 255, .8); }
+  .avatar { --s: 72px; width: var(--s); height: var(--s); border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, var(--g1), var(--g2)); font-weight: 700; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar .pres { display: none; }
+  .bar { position: fixed; left: 50%; bottom: 10px; translate: -50% 0; z-index: 2; display: flex; gap: 8px; padding: 6px 8px; border-radius: 99px;
+    background: rgba(30, 30, 36, .6); backdrop-filter: blur(14px); opacity: 0; transition: opacity .25s ease, translate .25s ease; }
+  body:hover .bar, body.show .bar { opacity: 1; }
+  button { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, .18); cursor: pointer; transition: background .15s, transform .1s; }
+  button:hover { background: rgba(255, 255, 255, .3); }
+  button:active { transform: scale(.92); }
+  button.on { background: #fff; color: #111; }
+  button.end { background: #ff3b30; }
+  button svg { width: 18px; height: 18px; }
+  .flag { position: fixed; right: 10px; top: 8px; z-index: 2; padding: 3px 9px; border-radius: 99px; background: rgba(0, 0, 0, .45); }
+  .live { position: fixed; right: 10px; top: 8px; z-index: 2; padding: 3px 9px; border-radius: 99px; background: rgba(52, 199, 89, .85); font-weight: 600; }
+`;
+
+async function popOut() {
+  if (!call) return;
+  if (pipWin) return closePopOut();
+  if (document.pictureInPictureElement) return document.exitPictureInPicture().catch(() => {});
+  if (self.documentPictureInPicture) {
+    try {
+      const w = await documentPictureInPicture.requestWindow({ width: 300, height: 220 });
+      setupPopOut(w);
+      return;
+    } catch { /* fall back to the plain video pop-out */ }
+  }
+  const v = $('#callRemote');
+  try {
+    if (!call.peerCam || !v?.srcObject) throw new Error('no video');
+    await v.requestPictureInPicture();
+    v.addEventListener('leavepictureinpicture', () => renderControls(), { once: true });
+    renderControls();
+  } catch {
+    ctx.toast(call.peerCam ? "This browser can't pop out the call" : 'Their camera is off, so there is nothing to pop out yet');
+  }
+}
+
+function setupPopOut(w) {
+  pipWin = w;
+  const d = w.document;
+  const st = d.createElement('style');
+  st.textContent = PIP_CSS;
+  d.head.append(st);
+  d.title = 'Bubbles call';
+  d.body.innerHTML = '<video autoplay playsinline muted></video><div class="off" hidden></div><span class="who"></span><span class="live" hidden></span><div class="bar"></div>';
+  d.body.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pip]');
+    if (!b || !call) return;
+    ({ mic: toggleMic, share: () => (call.screen ? stopShare() : startShare()), back: () => { self.focus(); closePopOut(); }, end: () => hangUp(call.answered ? 'ended' : 'missed') })[b.dataset.pip]?.();
+  });
+  // Show the buttons briefly when it opens so you know they're there.
+  d.body.classList.add('show');
+  setTimeout(() => d.body.classList.remove('show'), 2500);
+  w.addEventListener('pagehide', () => { if (pipWin === w) { pipWin = null; renderControls(); } });
+  renderPopOut();
+  renderControls();
+}
+
+function closePopOut() {
+  const w = pipWin;
+  pipWin = null;
+  try { w?.close(); } catch { /* already closed */ }
+  if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  renderControls();
+}
+
+function renderPopOut() {
+  if (!pipWin || !call) return;
+  const d = pipWin.document;
+  const u = ctx.user(call.peer);
+  const v = $('video', d);
+  const cam = call.remote.getVideoTracks()[0];
+  const showCam = !!cam && call.peerCam;
+  if (showCam && v.srcObject?.getVideoTracks()[0] !== cam) { v.srcObject = new MediaStream([cam]); v.play().catch(() => {}); }
+  v.hidden = !showCam;
+  const off = $('.off', d);
+  off.hidden = showCam;
+  if (!showCam) off.innerHTML = `${avatar(u, 72)}<span>${call.status === 'active' ? 'Camera off' : 'Connecting…'}</span>`;
+  $('.who', d).textContent = `${u.displayName || 'Call'}${call.peerMic ? '' : ' · muted'}`;
+  const live = $('.live', d);
+  live.hidden = !call.screen;
+  live.textContent = call.peerSeen ? '● Sharing · they see it' : '● Sharing';
+  $('.bar', d).innerHTML = `
+    <button class="${call.micOn ? '' : 'on'}" data-pip="mic" title="${call.micOn ? 'Mute' : 'Unmute'}">${call.micOn ? I.mic : I.micOff}</button>
+    ${canShare() ? `<button class="${call.screen ? 'on' : ''}" data-pip="share" title="${call.screen ? 'Stop sharing' : 'Share your screen'}">${SCREEN_ICON}</button>` : ''}
+    <button data-pip="back" title="Back to the call">${POP_ICON}</button>
+    <button class="end" data-pip="end" title="End call">${I.phoneOff}</button>`;
+}
+
+const POP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/></svg>';
 
 // Local dev server only (never in the live app): lets a test page play the person watching a
 // shared screen, using the real call code, without calling anyone.
