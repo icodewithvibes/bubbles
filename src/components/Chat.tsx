@@ -38,6 +38,7 @@ import {
 } from '@/services/session'
 import { get, openModal, closeModal, set, toast, useStore } from '@/store'
 import { draftFor, setDraft } from '@/lib/local'
+import { learnFromMessage, learnNames, useAutocorrect } from '@/lib/useAutocorrect'
 import { openForward } from './Forward'
 import { openAddPeople, openLightbox, openProfile } from './Dialogs'
 import { themeHasBackdrop, WallLayers } from '@/themes'
@@ -714,6 +715,9 @@ function Composer({ c }: { c: Chat }) {
   const replyTo = useStore((s) => s.replyTo)
   const [text, setText] = useState(() => draftFor(c.id))
   const ta = useRef<HTMLTextAreaElement>(null)
+  const ac = useAutocorrect(ta, text, setText)
+  const users = useStore((s) => s.users)
+  useEffect(() => learnNames(Object.values(users).flatMap((u) => [u.displayName, u.username])), [users])
   // Unsent text is kept per conversation (not while editing an old message).
   useEffect(() => {
     if (!editing) setDraft(c.id, text)
@@ -762,6 +766,7 @@ function Composer({ c }: { c: Chat }) {
     if (!body) return
     setText('')
     setFxOpen(false)
+    learnFromMessage(body)
     if (editing) {
       set({ editing: null })
       void editMessage(c, editing, body)
@@ -859,10 +864,12 @@ function Composer({ c }: { c: Chat }) {
             aria-label="Message"
             value={text}
             onChange={(e) => {
-              setText(e.target.value)
-              noteTyping(!!e.target.value.trim())
+              const v = ac.onInput(e)
+              setText(v)
+              noteTyping(!!v.trim())
             }}
             onKeyDown={(e) => {
+              if (ac.onKey(e)) return
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 send()
@@ -887,6 +894,14 @@ function Composer({ c }: { c: Chat }) {
             }}
             onBlur={() => setTimeout(stopTyping, 200)}
           />
+          {ac.fix && (
+            <button className={`ac-chip${ac.faded ? ' faded' : ''}`} title="Undo (Backspace or Esc)" onPointerDown={(e) => e.preventDefault()} onClick={() => ac.undo()}>
+              <span className="ac-was">{ac.fix.from}</span>
+              <Ic name="up" />
+              <b>{ac.fix.to}</b>
+              <i>Undo</i>
+            </button>
+          )}
           {text.trim() ? (
             <button
               className="send-btn"

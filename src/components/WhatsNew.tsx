@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.10.2'
+export const APP_VERSION = '2.11.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,17 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '✍️',
+    hue: 150,
+    title: 'New: Smart autocorrect',
+    text: (
+      <>
+        Typos fix themselves as you type, even messy ones (<b>oblysusly</b> → <b>obviously</b>). It <b>never touches</b> slang like idc or ngl, names, links, @mentions, or real words, and it won't turn your swears into ducks. Didn't want it? Hit <b>Backspace</b> or tap <b>Undo</b>, and that word stays yours for good. Turn it off in Settings.
+      </>
+    ),
+    wide: true,
+  },
   {
     icon: '🖥️',
     hue: 210,

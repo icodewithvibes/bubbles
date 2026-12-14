@@ -23,6 +23,7 @@ import { openDndMenu } from './Shell'
 import { APP_VERSION, openPatchNotes } from './WhatsNew'
 import { THEMES, applyTheme } from '@/themes'
 import { Avatar, Ic, Modal, Moon, UserAvatar, closePopover, openPopover } from './ui'
+import { autocorrectOn, setAutocorrectOn } from '@/lib/useAutocorrect'
 
 const pref = (k: string, d: string) => {
   try {
@@ -491,6 +492,7 @@ function Settings() {
             />
             <i className="switch" />
           </label>
+          <AutocorrectToggle />
           <div className="set-row">
             <span>
               Read receipts<small>Always on. People can see when you've read their messages.</small>
@@ -591,3 +593,24 @@ function Settings() {
 }
 export const openSettings = () => openModal(<Settings />)
 
+
+function AutocorrectToggle() {
+  const [on, setOn] = useState(autocorrectOn)
+  return (
+    <label className="set-row toggle">
+      <span>
+        Smart autocorrect<small>Fixes clear typos only. Leaves slang, names and links alone. Backspace undoes a fix.</small>
+      </span>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setAutocorrectOn(e.target.checked)
+          setOn(e.target.checked)
+          dispatchEvent(new Event('bubbles:autocorrect'))
+        }}
+      />
+      <i className="switch" />
+    </label>
+  )
+}
