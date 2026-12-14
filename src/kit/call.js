@@ -239,11 +239,7 @@ async function setupPeer() {
     const lane = laneOf(e.transceiver);
     if (e.track.kind === 'video' && lane >= 1) return showScreen(e.track);
     if (e.track.kind === 'audio' && (lane >= 1 || call.remote.getAudioTracks().length)) {
-      const a = new Audio();
-      a.autoplay = true;
-      a.srcObject = new MediaStream([e.track]);
-      a.play().catch(() => {});
-      call.extraAudio.push(a);
+      playScreenSound(e.track);
       return;
     }
     call.remote.addTrack(e.track);
@@ -349,6 +345,7 @@ function hangUp(status = 'ended', remote = false) {
   c.local?.getTracks().forEach((t) => t.stop());
   c.screen?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   c.extraAudio.forEach((a) => { a.pause(); a.srcObject = null; });
+  c.boost?.ac.close().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   $('#callRoot .call')?.remove();
   if (!remote && c.created) {
@@ -648,6 +645,56 @@ async function toggleShareFps() {
 }
 
 // ---------------------------------------------------------------------------
+// The shared screen's sound. Shared audio (tabs, system sound) often comes in much quieter
+// than a voice, so it plays through a booster: louder by default (200%), with a limiter so
+// loud moments don't crackle, and a volume slider on the screen. Chrome only lets a call's
+// sound into a booster while an <audio> element also holds it, so that one stays muted.
+// ---------------------------------------------------------------------------
+const screenVolume = () => { const v = Number(pref('shareVol')); return Number.isFinite(v) && v >= 0 && v <= 400 && pref('shareVol') !== null ? v : 200; };
+
+function playScreenSound(track) {
+  const a = new Audio();
+  a.autoplay = true;
+  a.srcObject = new MediaStream([track]);
+  call.extraAudio.push(a);
+  try {
+    const ac = new AudioContext({ latencyHint: 'interactive' });
+    const src = ac.createMediaStreamSource(new MediaStream([track]));
+    const gain = ac.createGain();
+    gain.gain.value = screenVolume() / 100;
+    const limit = ac.createDynamicsCompressor();
+    limit.threshold.value = -3;
+    limit.knee.value = 4;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.002;
+    limit.release.value = 0.2;
+    src.connect(gain).connect(limit).connect(ac.destination);
+    a.muted = true;
+    call.boost = { ac, gain };
+    // The browser may hold sound until the next tap; wake it then.
+    if (ac.state !== 'running') {
+      const wake = () => ac.resume().catch(() => {});
+      ac.addEventListener('statechange', () => { if (ac.state === 'running') removeEventListener('pointerdown', wake, true); });
+      addEventListener('pointerdown', wake, true);
+      wake();
+    }
+  } catch {
+    a.muted = false; // no booster on this browser: plain playback
+  }
+  a.play().catch(() => {});
+}
+
+function setScreenVolume(v) {
+  setPref('shareVol', String(v));
+  const b = call?.boost;
+  if (b) b.gain.gain.setTargetAtTime(v / 100, b.ac.currentTime, 0.03);
+  else call?.extraAudio.forEach((a) => { a.volume = Math.min(1, v / 100); });
+  const out = $('#callStage .stage-vol output');
+  if (out) out.textContent = `${v}%`;
+  $('#callStage .stage-vol input')?.style.setProperty('--p', `${v / 4}%`);
+}
+
+// ---------------------------------------------------------------------------
 // Watching their screen: full screen, zoom and pan to read small text, a live quality
 // badge, a "paused" notice when their picture stops, and a "they can see it" reply.
 // ---------------------------------------------------------------------------
@@ -773,9 +820,9 @@ function wireStage(stage) {
     const r = stage.getBoundingClientRect();
     zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)));
   }, { passive: false });
-  stage.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) toggleFullscreen(); });
+  stage.addEventListener('dblclick', (e) => { if (!e.target.closest('button, label')) toggleFullscreen(); });
   stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, label')) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     stage.setPointerCapture(e.pointerId);
     if (pts.size === 2) {
@@ -830,6 +877,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') resetZoom();
 });
 
+const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const FS_ENTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
 const FS_EXIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
@@ -905,6 +953,7 @@ function renderCall() {
         <span class="stage-q" title="What you're getting right now">…</span>
         <div class="stage-paused" hidden>Their screen is paused</div>
         <div class="stage-tools">
+          <label class="stage-btn stage-vol" title="Their screen's volume">${SPEAKER}<input type="range" min="0" max="400" step="10" aria-label="Their screen's volume" /><output></output></label>
           <button class="stage-btn stage-fit" data-call="fit" hidden title="Fit to screen (0)">Fit</button>
           <button class="stage-btn stage-fs" data-call="fs"></button>
         </div>
@@ -936,6 +985,13 @@ function renderCall() {
     });
     $('#callRoot').append(el);
     wireStage($('#callStage', el));
+    const vol = $('#callStage .stage-vol input', el);
+    vol.value = String(screenVolume());
+    vol.style.setProperty('--p', `${screenVolume() / 4}%`);
+    $('#callStage .stage-vol output', el).textContent = `${screenVolume()}%`;
+    vol.addEventListener('input', () => setScreenVolume(Number(vol.value)));
+    vol.addEventListener('pointerdown', (e) => e.stopPropagation());
+    vol.addEventListener('wheel', (e) => e.stopPropagation());
     el.addEventListener('pointermove', wakeControls);
     el.addEventListener('pointerdown', wakeControls);
     call.timers.push(setInterval(stageStats, 1500));

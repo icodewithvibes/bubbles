@@ -1008,3 +1008,10 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
 /* Window-filling view: just their screen, controls float over it */
 .call.immersive .call-top { opacity: 0; }
 .call.idle .cc-note { opacity: 0; transition: opacity .35s ease; }
+/* Their screen's volume */
+.stage-vol { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px; cursor: default; }
+.stage-vol input { width: 96px; height: 4px; padding: 0; border: 0; appearance: none; -webkit-appearance: none; border-radius: 2px; background: linear-gradient(90deg, #fff var(--p, 50%), rgba(255, 255, 255, .28) 0) !important; cursor: pointer; }
+.stage-vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.stage-vol input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.stage-vol output { min-width: 38px; font-variant-numeric: tabular-nums; font-size: 12px; opacity: .85; text-align: right; }
+@media (max-width: 520px) { .stage-vol input { width: 64px; } }
