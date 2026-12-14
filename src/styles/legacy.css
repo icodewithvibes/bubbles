@@ -952,3 +952,16 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
   background: rgba(40, 40, 46, .92); box-shadow: 0 6px 24px rgba(0, 0, 0, .3); animation: pop .2s ease-out;
 }
 .offline-banner svg { width: 16px; height: 16px; color: #ffb340; }
+
+/* Screen sharing in calls */
+.call.peer-screen .call-remote { object-fit: contain; background: #050507; }
+.call.sharing .call-local { transform: none; object-fit: contain; aspect-ratio: 16 / 10; width: calc(var(--pip-w) * 1.6); background: #000; border-color: #34c759; box-shadow: 0 0 0 2px rgba(52, 199, 89, .55), 0 6px 24px rgba(0, 0, 0, .5); }
+.call.sharing:not(.live) .call-local { width: 100%; aspect-ratio: auto; }
+.call-fps {
+  align-self: center; height: 34px; min-width: 52px; padding: 0 10px; border-radius: 99px; display: inline-flex; align-items: baseline; justify-content: center; gap: 2px;
+  background: rgba(255, 255, 255, .16); color: #fff; font: 700 15px/34px "Inter Variable", Inter, sans-serif; font-variant-numeric: tabular-nums; transition: background .2s, color .2s, transform .1s;
+}
+.call-fps small { font-size: 10px; font-weight: 600; opacity: .75; }
+.call-fps.smooth { background: linear-gradient(180deg, #f4f4f6, #c9cad1); color: #111; }
+.call-fps:active { transform: scale(.94); }
+@media (max-width: 520px) { .call-btn { width: 48px; height: 48px; } .call-bar { gap: 8px; padding: 10px 12px; } }

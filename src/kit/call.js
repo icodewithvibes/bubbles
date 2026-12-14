@@ -71,7 +71,7 @@ export async function startCall(chatId, peer) {
     await call.pc.setLocalDescription(offer);
     await F.setDoc(ref, {
       chatId, from: ctx.uid, to: peer, members: [ctx.uid, peer], status: 'ringing',
-      offer: { type: offer.type, sdp: offer.sdp }, createdAt: F.serverTimestamp(),
+      offer: { type: offer.type, sdp: fastStart(offer.sdp) }, createdAt: F.serverTimestamp(),
     });
     if (call?.id !== ref.id) return;
     call.created = true;
@@ -118,10 +118,11 @@ async function accept() {
     if (call?.id !== inc.id) return;
     listenCandidates();
     await call.pc.setRemoteDescription(inc.offer);
+    openLanes();
     flushRemoteCandidates();
     const answer = await call.pc.createAnswer();
     await call.pc.setLocalDescription(answer);
-    await F.updateDoc(callRef(inc.id), { answer: { type: answer.type, sdp: answer.sdp }, status: 'active' });
+    await F.updateDoc(callRef(inc.id), { answer: { type: answer.type, sdp: fastStart(answer.sdp) }, status: 'active' });
     call.answered = true;
     watchConnect();
     call.unsubs.push(F.onSnapshot(callRef(inc.id), onCallDoc, () => {}));
@@ -164,6 +165,7 @@ function newCall(c) {
     localCands: [], remoteCands: [], micOn: true, camOn: true, ccOn: pref('cc') !== 'off',
     peerMic: true, peerCam: true, peerCC: true, captions: new Map(), rec: null, typing: pref('ccMode') === 'type', typeId: '',
     corner: ['tl', 'tr', 'bl', 'br'].includes(pref('pip')) ? pref('pip') : 'br',
+    screen: null, peerScreen: false, extraAudio: [], shareSound: false, shareFps: pref('shareFps') === '30' ? 30 : 60,
   };
 }
 
@@ -217,9 +219,29 @@ function watchConnect() {
 async function setupPeer() {
   const pc = new RTCPeerConnection({ iceServers: await iceServers() });
   call.pc = pc;
-  call.local.getTracks().forEach((t) => pc.addTrack(t, call.local));
+  call.local.getTracks().forEach((t) => {
+    const sender = pc.addTrack(t, call.local);
+    if (t.kind === 'audio') call.micSender = sender;
+  });
+  // The caller opens spare lanes up front: a video lane even on a voice-only call, and a second
+  // audio lane for the sound of a shared screen. Screen sharing then starts mid-call instantly,
+  // with no new handshake. (The person answering opens the same lanes in openLanes().)
+  if (call.role === 'caller') {
+    if (!call.local.getVideoTracks().length) pc.addTransceiver('video', { direction: 'sendrecv', streams: [call.local] });
+    pc.addTransceiver('audio', { direction: 'sendrecv', streams: [call.local] });
+  }
   pc.ontrack = (e) => {
     if (call?.pc !== pc) return;
+    // Chrome plays only the first sound track of a <video>, so the shared screen's sound (the
+    // second lane) gets a player of its own and plays right alongside their voice.
+    if (e.track.kind === 'audio' && call.remote.getAudioTracks().length) {
+      const a = new Audio();
+      a.autoplay = true;
+      a.srcObject = new MediaStream([e.track]);
+      a.play().catch(() => {});
+      call.extraAudio.push(a);
+      return;
+    }
     call.remote.addTrack(e.track);
     const v = $('#callRemote');
     if (v && v.srcObject !== call.remote) v.srcObject = call.remote;
@@ -252,6 +274,30 @@ async function setupPeer() {
       hangUp('ended');
     }
   };
+}
+
+// Answering: let every lane the caller opened carry our side too, so we can share our screen back.
+function openLanes() {
+  for (const t of call.pc.getTransceivers()) if (t.direction === 'recvonly') t.direction = 'sendrecv';
+}
+
+// WebRTC normally starts video at a low bitrate and climbs slowly, so a share looks blurry
+// (360p) for its first several seconds. These hints, read by the other person's browser for
+// what it sends us, let video start high and climb straight to 1080p.
+function fastStart(sdp) {
+  const HINT = 'x-google-start-bitrate=4000;x-google-min-bitrate=600;x-google-max-bitrate=10000';
+  const lines = sdp.split('\r\n');
+  const hasFmtp = new Set(lines.map((l) => l.match(/^a=fmtp:(\d+) /)?.[1]).filter(Boolean));
+  const out = [];
+  let video = false;
+  for (const line of lines) {
+    if (line.startsWith('m=')) video = line.startsWith('m=video');
+    const map = video && line.match(/^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\//i);
+    if (video && /^a=fmtp:\d+ /.test(line) && !/apt=|x-google/.test(line)) out.push(`${line};${HINT}`);
+    else out.push(line);
+    if (map && !hasFmtp.has(map[1])) out.push(`a=fmtp:${map[1]} ${HINT}`); // VP8 has no settings line of its own
+  }
+  return out.join('\r\n');
 }
 
 function flushCandidates() {
@@ -297,6 +343,8 @@ function hangUp(status = 'ended', remote = false) {
   try { c.dc?.close(); } catch { /* already closed */ }
   c.pc?.close();
   c.local?.getTracks().forEach((t) => t.stop());
+  c.screen?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  c.extraAudio.forEach((a) => { a.pause(); a.srcObject = null; });
   $('#callRoot .call')?.remove();
   if (!remote && c.created) {
     F.updateDoc(callRef(c.id), { status: c.answered && status === 'missed' ? 'ended' : status, endedAt: F.serverTimestamp() }).catch(() => {});
@@ -322,7 +370,7 @@ function wireChannel(dc) {
     if (!call) return;
     if (m.k === 'cap') showCaption('them', m.id, String(m.text || '').slice(0, 500), !!m.final, !!m.typed);
     else if (m.k === 'state') {
-      Object.assign(call, { peerMic: !!m.mic, peerCam: !!m.cam, peerCC: !!m.cc });
+      Object.assign(call, { peerMic: !!m.mic, peerCam: !!m.cam, peerCC: !!m.cc, peerScreen: !!m.screen });
       if (!m.mic) showCaption('them', 'muted', '', true);
       renderCall();
     }
@@ -330,7 +378,7 @@ function wireChannel(dc) {
 }
 
 const send = (m) => { if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify(m)); };
-const sendState = () => send({ k: 'state', mic: call.micOn, cam: call.camOn, cc: !!SR && !call.ccBroken });
+const sendState = () => send({ k: 'state', mic: call.micOn, cam: call.camOn, cc: !!SR && !call.ccBroken, screen: !!call.screen });
 
 async function startCaptions() {
   if (!call || call.rec || !call.micOn || call.typing) return;
@@ -469,6 +517,113 @@ function sendTyped(text, final) {
 }
 function clearTyped() { if (call?.typeId) sendTyped('', false); }
 
+// ============================================================================
+// Screen sharing: 60 fps (smooth, for games and video) or 30 fps (sharper text).
+// The screen replaces the camera on the same video lane, so it starts instantly.
+// ============================================================================
+const canShare = () => !!navigator.mediaDevices?.getDisplayMedia;
+const videoSender = () => call?.pc?.getTransceivers().find((t) => t.receiver.track?.kind === 'video')?.sender;
+// The spare audio lane: any audio lane that isn't the microphone's.
+const shareAudioSender = () => call?.pc?.getTransceivers()
+  .find((t) => t.receiver.track?.kind === 'audio' && t.sender !== call.micSender && t.direction === 'sendrecv')?.sender;
+
+async function tuneSender(fps) {
+  const s = videoSender();
+  if (!s) return;
+  const p = s.getParameters();
+  if (!p.encodings?.length) p.encodings = [{}];
+  const e = p.encodings[0];
+  if (fps) {
+    e.maxFramerate = fps;
+    e.maxBitrate = fps >= 60 ? 10e6 : 6e6;
+    e.scaleResolutionDownBy = 1;
+    e.priority = e.networkPriority = 'high';
+    p.degradationPreference = fps >= 60 ? 'balanced' : 'maintain-resolution';
+  } else {
+    e.maxFramerate = 30;
+    e.maxBitrate = 2.5e6;
+    p.degradationPreference = 'balanced';
+  }
+  try { await s.setParameters(p); } catch { /* older browser: it still shares, just at its own pace */ }
+}
+
+const shareVideo = (fps) => ({ frameRate: { ideal: fps, max: fps }, width: { ideal: 1920, max: 1920 }, height: { ideal: 1080, max: 1080 } });
+
+async function startShare() {
+  if (!call || call.screen) return;
+  if (!canShare()) return ctx.toast("This device can't share its screen");
+  const c = call;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: shareVideo(c.shareFps),
+      // Sound from the tab or screen, untouched (no echo cancelling or noise removal, which
+      // would muffle music and game audio), minus Bubbles' own sound so they don't hear themselves.
+      audio: shareAudioSender() ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true, suppressLocalAudioPlayback: false } : false,
+      systemAudio: 'include', windowAudio: 'system', selfBrowserSurface: 'exclude', surfaceSwitching: 'include',
+    });
+  } catch (e) {
+    if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') ctx.toast("Couldn't share your screen", 'error');
+    return;
+  }
+  if (call !== c) return stream.getTracks().forEach((t) => t.stop());
+  const track = stream.getVideoTracks()[0];
+  track.contentHint = c.shareFps >= 60 ? 'motion' : 'detail';
+  track.onended = () => { if (call === c && c.screen === stream) stopShare(); }; // the browser's own "Stop sharing"
+  const s = videoSender();
+  if (!s) { stream.getTracks().forEach((t) => t.stop()); return ctx.toast("Couldn't share your screen", 'error'); }
+  await s.replaceTrack(track);
+  const sound = stream.getAudioTracks()[0];
+  const as = shareAudioSender();
+  if (sound && as) {
+    sound.contentHint = 'music';
+    await as.replaceTrack(sound).catch(() => {});
+    try {
+      const p = as.getParameters();
+      if (!p.encodings?.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = 160e3;
+      await as.setParameters(p);
+    } catch { /* keeps the default sound quality */ }
+  }
+  c.screen = stream;
+  c.shareSound = !!(sound && as);
+  await tuneSender(c.shareFps);
+  const v = $('#callLocal');
+  if (v) v.srcObject = stream;
+  sendState();
+  renderCall();
+  ctx.toast(`Sharing your screen at ${c.shareFps} fps${c.shareSound ? ' with sound' : sound ? '' : ". To share sound too, pick a tab or your entire screen and turn on 'Share audio'"}`, 'info', c.shareSound ? 3000 : 6000);
+}
+
+async function stopShare() {
+  const c = call;
+  if (!c?.screen) return;
+  const stream = c.screen;
+  c.screen = null;
+  stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  await videoSender()?.replaceTrack(c.local?.getVideoTracks()[0] || null).catch(() => {});
+  await shareAudioSender()?.replaceTrack(null).catch(() => {});
+  c.shareSound = false;
+  await tuneSender(0);
+  const v = $('#callLocal');
+  if (v) v.srcObject = c.local;
+  sendState();
+  renderCall();
+}
+
+async function toggleShareFps() {
+  if (!call) return;
+  call.shareFps = call.shareFps >= 60 ? 30 : 60;
+  setPref('shareFps', String(call.shareFps));
+  const track = call.screen?.getVideoTracks()[0];
+  if (track) {
+    track.contentHint = call.shareFps >= 60 ? 'motion' : 'detail';
+    await track.applyConstraints(shareVideo(call.shareFps)).catch(() => {});
+    await tuneSender(call.shareFps);
+  }
+  renderCall();
+}
+
 function toggleCC() {
   call.ccOn = !call.ccOn;
   setPref('cc', call.ccOn ? 'on' : 'off');
@@ -548,7 +703,7 @@ function renderCall() {
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-call]');
       if (!b || !call) return;
-      ({ mic: toggleMic, cam: toggleCam, cc: toggleCC, type: toggleType, end: () => hangUp(call.answered ? 'ended' : 'missed') })[b.dataset.call]?.();
+      ({ mic: toggleMic, cam: toggleCam, cc: toggleCC, type: toggleType, share: () => (call.screen ? stopShare() : startShare()), fps: toggleShareFps, end: () => hangUp(call.answered ? 'ended' : 'missed') })[b.dataset.call]?.();
     });
     const form = $('#callType', el);
     const input = $('input', form);
@@ -568,12 +723,14 @@ function renderCall() {
   const u = ctx.user(call.peer);
   const live = call.status === 'active' || call.status === 'reconnecting';
   el.classList.toggle('live', live);
-  el.classList.toggle('self-off', !call.camOn);
+  el.classList.toggle('self-off', !call.camOn && !call.screen);
+  el.classList.toggle('sharing', !!call.screen);
+  el.classList.toggle('peer-screen', !!call.peerScreen);
   el.dataset.corner = call.corner;
   $('#callName').textContent = u.displayName || 'Call';
   // Like FaceTime, your own camera fills the screen until they pick up. Their picture shows
   // instead when there's nothing to look at: no camera of yours before, or theirs off during.
-  const showPeer = live ? !call.peerCam : !call.camOn;
+  const showPeer = live ? !(call.peerCam || call.peerScreen) : !call.camOn;
   $('#callPeer').hidden = !showPeer;
   $('#callPeer').innerHTML = showPeer
     ? `${avatar(u, 120)}${live && !call.peerMic ? `<span class="call-flag">${I.micOff} Muted</span>` : ''}` : '';
@@ -614,6 +771,8 @@ function dragPip(v, screen) {
   v.addEventListener('pointercancel', drop);
 }
 
+const SCREEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 13V8M9.5 10.5 12 8l2.5 2.5"/></svg>';
+
 function renderStatus() {
   const el = $('#callStatus');
   if (!el || !call) return;
@@ -621,7 +780,8 @@ function renderStatus() {
     calling: 'Bubbles Video…', connecting: 'Connecting…', reconnecting: 'Reconnecting…',
     active: call.startedAt ? duration(Date.now() - call.startedAt) : '',
   }[call.status];
-  el.textContent = `${text}${call.status === 'active' && !call.peerMic ? ' · they\'re muted' : ''}`;
+  const share = call.screen ? ` · sharing your screen (${call.shareFps} fps${call.shareSound ? ' + sound' : ''})` : call.peerScreen ? ' · sharing their screen' : '';
+  el.textContent = `${text}${share}${call.status === 'active' && !call.peerMic ? ' · they\'re muted' : ''}`;
 }
 
 function renderControls() {
@@ -630,6 +790,8 @@ function renderControls() {
   bar.innerHTML = `
     <button class="call-btn ${call.micOn ? '' : 'off'}" data-call="mic" title="${call.micOn ? 'Mute' : 'Unmute'}" aria-pressed="${!call.micOn}">${call.micOn ? I.mic : I.micOff}</button>
     <button class="call-btn ${call.camOn ? '' : 'off'}" data-call="cam" title="${call.camOn ? 'Turn camera off' : 'Turn camera on'}" aria-pressed="${!call.camOn}">${call.camOn ? I.video : I.videoOff}</button>
+    ${canShare() ? `<button class="call-btn ${call.screen ? 'on' : ''}" data-call="share" title="${call.screen ? 'Stop sharing your screen' : 'Share your screen'}" aria-pressed="${!!call.screen}">${SCREEN_ICON}</button>
+    <button class="call-fps ${call.shareFps >= 60 ? 'smooth' : ''}" data-call="fps" title="${call.shareFps >= 60 ? '60 fps: smoothest, best for games and video. Tap for 30 fps (sharper text)' : '30 fps: sharper text. Tap for 60 fps (smoothest)'}">${call.shareFps}<small>fps</small></button>` : ''}
     <button class="call-btn ${call.typing ? 'on' : ''}" data-call="type" title="${call.typing ? 'Back to voice captions' : 'Type instead of talking'}" aria-pressed="${call.typing}">${I.keyboard}</button>
     <button class="call-btn ${call.ccOn ? 'on' : ''}" data-call="cc" title="${call.ccOn ? 'Hide captions' : 'Show captions'}" aria-pressed="${call.ccOn}">${I.cc}</button>
     <button class="call-btn end" data-call="end" title="${call.answered ? 'End call' : 'Cancel'}">${I.phoneOff}</button>`;
