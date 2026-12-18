@@ -773,7 +773,7 @@ button.det-row:hover, label.det-row:hover { background: var(--hover); }
 /* ----- video calls (always dark, like FaceTime) ----- */
 #callRoot { position: fixed; z-index: 400; }
 .call { position: fixed; inset: 0; background: #0b0b0d; color: #fff; overflow: hidden; }
-.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; background: #05070e; }
 .call-peer {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   background: radial-gradient(700px 500px at 50% 35%, #2c2c34, #0b0b0d);
@@ -791,10 +791,14 @@ button.det-row:hover, label.det-row:hover { background: var(--hover); }
 .call-top b { font-size: 20px; }
 .call-top span { font-size: 14px; color: rgba(255, 255, 255, .8); font-variant-numeric: tabular-nums; }
 /* Your own picture: full screen while ringing (like FaceTime), then a corner tile you can drag. */
-.call { --pip-w: min(26vw, 200px); }
+.call { --pip-w: clamp(126px, 28vw, 232px); }
+.camera-frame { --ratio: 1.77778; }
+.camera-frame video { width: 100%; height: 100%; border-radius: inherit; object-fit: contain; }
+#callLocal { transform: scaleX(-1); }
+.camera-lights { display: none; }
 .call-local {
-  position: absolute; width: var(--pip-w); aspect-ratio: 3 / 4; touch-action: none; cursor: grab;
-  object-fit: cover; border-radius: 14px; background: #222; transform: scaleX(-1);
+  position: absolute; width: min(var(--pip-w), calc(32dvh * var(--ratio))); aspect-ratio: var(--ratio); touch-action: none; cursor: grab;
+  border-radius: 14px; background: #111;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .15); transition: all .3s ease;
 }
 .call-local.dragging { transition: none; cursor: grabbing; }
@@ -859,7 +863,7 @@ button.det-row:hover, label.det-row:hover { background: var(--hover); }
 /* Incoming call: full screen with your camera on behind it, like FaceTime. */
 .ring-screen { position: fixed; inset: 0; z-index: 410; background: #0b0b0d; color: #fff; overflow: hidden; animation: ring-in .3s ease; }
 @keyframes ring-in { from { opacity: 0; } }
-.ring-cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.ring-cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
 .ring-screen .call-top b { font-size: 26px; }
 .ring-actions {
   position: absolute; left: 0; right: 0; bottom: calc(48px + env(safe-area-inset-bottom));
@@ -960,8 +964,10 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
   align-self: center; height: 34px; min-width: 52px; padding: 0 10px; border-radius: 99px; display: inline-flex; align-items: baseline; justify-content: center; gap: 2px;
   background: rgba(255, 255, 255, .16); color: #fff; font: 700 15px/34px "Inter Variable", Inter, sans-serif; font-variant-numeric: tabular-nums; transition: background .2s, color .2s, transform .1s;
 }
-.call-fps small { font-size: 10px; font-weight: 600; opacity: .75; }
-.call-fps.smooth { background: linear-gradient(180deg, #f4f4f6, #c9cad1); color: #111; }
+.call-fps { position: relative; font-size: 12px; }
+.call-fps select { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
+.call-fps:focus-within { outline: 2px solid white; outline-offset: 3px; }
+.call-fps option { background: #101622; color: white; }
 .call-fps:active { transform: scale(.94); }
 @media (max-width: 520px) { .call-btn { width: 48px; height: 48px; } .call-bar { gap: 8px; padding: 10px 12px; } }
 
@@ -997,14 +1003,25 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
 @keyframes stage-breathe { 50% { opacity: .65; } }
 /* Their camera becomes a small tile beside the screen */
 .call.peer-screen.screen-own-lane .call-remote {
-  inset: auto; top: calc(100px + env(safe-area-inset-top)); left: 16px; width: clamp(120px, 16vw, 220px); height: auto; aspect-ratio: 4 / 3;
+  inset: auto; top: calc(100px + env(safe-area-inset-top)); left: 16px; width: min(var(--pip-w), calc(32dvh * var(--ratio))); height: auto; aspect-ratio: var(--ratio);
   z-index: 2; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); transition: opacity .35s ease;
 }
 .call.peer-screen .call-top { background: linear-gradient(rgba(0, 0, 0, .55), transparent); pointer-events: none; }
 /* Full screen: controls tuck away when the mouse is still */
 .call.idle { cursor: none; }
 .call.idle .call-bar, .call.idle .call-top, .call.idle .stage-tools, .call.idle .stage-q, .call.idle .call-local, .call.idle .call-remote { opacity: 0; pointer-events: none; }
-.call .call-bar, .call .call-top, .call .call-local { transition: opacity .35s ease, all .3s ease; }
+.call .call-bar, .call .call-top { transition: opacity .35s ease; }
+.call .call-local:not(.dragging) { transition: opacity .35s ease, width .25s ease, translate .2s ease; }
+.call.peer-screen .call-local { z-index: 2; }
+.call.peer-screen[data-corner="tr"] .call-local { top: calc(116px + env(safe-area-inset-top)); }
+.call .call-local.dragging { z-index: 3; }
+.call.peer-screen[data-corner="tl"] .call-local { top: auto; bottom: 110px; }
+@media (max-aspect-ratio: 3/5) and (min-height: 680px) {
+  .call.live:not(.peer-screen):has(.call-remote.wide:not([hidden])) .call-local.wide {
+    width: clamp(126px, min(55vw, calc((50dvh - 33vw - 138px) * var(--ratio))), 290px);
+  }
+  .call.live:not(.peer-screen)[data-corner^="t"] .call-local { top: 96px; }
+}
 /* Window-filling view: just their screen, controls float over it */
 .call.immersive .call-top { opacity: 0; }
 .call.idle .cc-note { opacity: 0; transition: opacity .35s ease; }
@@ -1053,4 +1070,21 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
   .ch-actions .icon-btn { width: clamp(30px, 9vw, 36px); }
   .ch-name, .ch-sub { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .ch-chev { display: none; }
+}
+
+@media (max-width: 570px) {
+  .call.peer-screen[data-corner="tr"] .call-local { top: calc(168px + env(safe-area-inset-top)); }
+  .call .stage-vol input { max-width: 56px; }
+  .call .stage-vol { max-width: 114px; }
+  .call .stage-vol output { display: none; }
+  .call .stage-tools { right: 8px; gap: 4px; }
+  .call .stage-btn { padding-inline: 8px; }
+  .call .stage-q { left: 8px; font-size: 10px; padding-inline: 6px; }
+  .call.peer-screen.screen-own-lane .call-remote { top: calc(168px + env(safe-area-inset-top)); }
+}
+@media (max-height: 510px) {
+  .call { --pip-w: min(17vw, 145px); }
+  .call .call-bar { bottom: 8px; padding: 6px; gap: 6px; }
+  .call .call-btn { width: 36px; height: 36px; }
+  .call[data-corner^="b"] .call-local { bottom: 72px; }
 }

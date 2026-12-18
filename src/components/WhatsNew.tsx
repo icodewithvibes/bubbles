@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.13.0'
+export const APP_VERSION = '2.14.0'
 
 interface Note {
   icon: string
@@ -19,10 +19,17 @@ interface Note {
 
 const NOTES: Note[] = [
   {
+    icon: '🖱️',
+    hue: 210,
+    title: 'Remote control during calls',
+    text: <>While sharing a screen, choose <b>Offer control</b> or <b>Request control</b> to open Chrome Remote Desktop together. It uses a one-time code and the owner’s approval. End access in Google, even if you hang up here.</>,
+    wide: true,
+  },
+  {
     icon: '❄️',
     hue: 350,
-    title: 'Christmas in the mountains',
-    text: <>Watch the sleigh cross the sky and snow settle below your messages. In <b>Settings → Theme</b>, pick multicolor or warm white tree lights and turn Holiday peeks on or off.</>,
+    title: 'Christmas calls and chats',
+    text: <>Multicolor lights frame both cameras. Your draggable preview now shows the whole picture, even in landscape. In <b>Settings → Theme</b>, pick multicolor or warm white tree lights and turn Holiday peeks on or off.</>,
     wide: true,
   },
   {
@@ -39,10 +46,10 @@ const NOTES: Note[] = [
   {
     icon: '🖥️',
     hue: 210,
-    title: 'New: Share your screen',
+    title: 'New: Sharper screen sharing',
     text: (
       <>
-        On a video call, tap the <b>screen</b> button to show them your screen, <b>with sound</b>, in sharp <b>1080p</b> at a smooth <b>60 fps</b>. Your camera stays on beside it. Watching? Go <b>full screen</b>, scroll or pinch to <b>zoom in</b> on small text, and see live quality in the corner. You'll even see a ✓ when they can see your screen. Tap <b>pop out</b> to keep them in a little window on top of everything while you share.
+        Use the quality menu beside screen share. <b>Sharp</b> targets 1440p at 60 fps. Choose <b>Text</b> for up to 4K at 30 fps, <b>Motion</b> for video or <b>Saver</b> on slower connections. The corner badge shows what you’re receiving.
       </>
     ),
     wide: true,

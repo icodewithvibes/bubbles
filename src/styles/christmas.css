@@ -223,3 +223,87 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .icon-btn, .nav-row, .fr-tab) { transform: none !important; }
 }
+
+/* Calls keep the video clear. Four strips share one transparent string of bulbs. */
+:root[data-app-theme="christmas"] :is(.call, .ring-screen) {
+  background: radial-gradient(ellipse at center, #182c4c, #061226);
+}
+:root[data-app-theme="christmas"] .call-peer {
+  background: linear-gradient(#03112d33, #03102c70), url('../components/backgrounds/village-color.webp') center / cover;
+}
+:root[data-app-theme="christmas"] .call-peer .avatar {
+  box-shadow: 0 0 0 3px #fff9, 0 0 0 8px #142e51a6, 0 12px 36px #00112780;
+}
+:root[data-app-theme="christmas"] .call-top {
+  background: linear-gradient(#051330bd, transparent);
+}
+:root[data-app-theme="christmas"] .call-top b::after { content: ' ❄︎'; color: #e5efff; font-size: .72em; }
+:root[data-app-theme="christmas"] :is(.call-bar, .support-strip, .call-type, .stage-btn, .stage-q, .call-flag, .cc-line, .cc-note) {
+  background: linear-gradient(165deg, #203859f5, #07172ef7); color: #f2f7ff;
+  box-shadow: var(--rim), 0 6px 20px #020e203d; border: 1px solid #e1f2ff30;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root[data-app-theme="christmas"] .call-bar { gap: clamp(4px, 1vw, 12px); }
+:root[data-app-theme="christmas"] :is(.call-btn, .call-fps) { box-shadow: var(--rim); background: var(--frost); color: #fff; }
+:root[data-app-theme="christmas"] :is(.call-btn.on, .call-btn.accept) { background: linear-gradient(#1e8870, #0d5247); }
+:root[data-app-theme="christmas"] .call-btn.off { background: #f7e4e9; color: #891631; }
+:root[data-app-theme="christmas"] :is(.call-btn.end, .call-type-send, .support-strip .primary, .support-sheet .primary) {
+  background: var(--cranberry); color: white;
+}
+:root[data-app-theme="christmas"] :is(.call-btn, .stage-btn, .call-fps, .support-sheet .primary):hover { filter: brightness(1.2); }
+:root[data-app-theme="christmas"] .support-sheet { background: linear-gradient(150deg, #182e4d, #091932 70%); }
+:root[data-app-theme="christmas"] .support-brand { color: #d9e9ff; }
+:root[data-app-theme="christmas"] :is(.call-remote, .call:not(.live) .call-local) {
+  inset: 0; margin: auto; width: min(calc(100vw - 22px), calc((100dvh - 22px) * var(--ratio)));
+  height: auto; aspect-ratio: var(--ratio); border-radius: 14px;
+}
+:root[data-app-theme="christmas"] .call.peer-screen.screen-own-lane .call-remote {
+  margin: 0; inset: auto; left: 16px; top: calc(110px + env(safe-area-inset-top));
+  width: min(var(--pip-w), calc(32dvh * var(--ratio)));
+}
+:root[data-app-theme="christmas"] .camera-lights {
+  --strand: url('./camera-lights.webp');
+  display: block; position: absolute; inset: -5px; pointer-events: none; container-type: size;
+}
+:root[data-app-theme="christmas"] .camera-lights i,
+:root[data-app-theme="christmas"] .camera-lights::before,
+:root[data-app-theme="christmas"] .camera-lights::after {
+  content: ''; position: absolute; height: 30px; width: 100%;
+  background: var(--strand) center / 234px 78px repeat-x;
+  mask-image: linear-gradient(transparent, black 26% 74%, transparent);
+}
+.camera-lights::before { top: -15px; }
+.camera-lights::after { bottom: -15px; transform: rotate(180deg); }
+:root[data-app-theme="christmas"] .camera-lights i {
+  width: 100cqh; left: 0; top: -15px; transform-origin: left center; transform: rotate(90deg);
+}
+:root[data-app-theme="christmas"] .camera-lights i + i {
+  left: 100%; top: calc(100% - 15px); transform: rotate(-90deg);
+}
+@media (max-width: 570px) and (min-height: 511px) {
+  :root[data-app-theme="christmas"] .call.peer-screen.screen-own-lane .call-remote { top: calc(166px + env(safe-area-inset-top)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .camera-lights::before, .camera-lights i + i { animation: xm-spark 4s ease-in-out infinite alternate; }
+  .camera-lights::after, .camera-lights i:first-child { animation: xm-spark 5s -3s ease-in-out infinite alternate-reverse; }
+  @keyframes xm-spark { from { opacity: .76; } to { opacity: 1; } }
+}
+
+:root[data-app-theme="christmas"] .call:not(.peer-screen) .call-top {
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%; translate: -50% 0;
+  width: max-content; max-width: 70%; padding: 7px 20px; background: #0c1a30eb;
+  border-radius: 22px; box-shadow: var(--rim); pointer-events: none;
+}
+:root[data-app-theme="christmas"] .call:not(.peer-screen) .call-top b { font-size: 16px; }
+:root[data-app-theme="christmas"] .call:not(.peer-screen) .call-top span { font-size: 12px; }
+:root[data-app-theme="christmas"] .call-top :is(b,span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 365px) {
+  :root[data-app-theme="christmas"] .call-bar { gap: 2px; }
+}
+
+@media (max-aspect-ratio: 4/5) {
+  :root[data-app-theme="christmas"] .call:not(.peer-screen) {
+    background: linear-gradient(#03132880, #061832e6 36% 68%, #041326ad),
+      url('../components/backgrounds/lantern.webp') center / cover;
+  }
+}
