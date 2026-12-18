@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.12.1'
+export const APP_VERSION = '2.13.0'
 
 interface Note {
   icon: string
@@ -22,7 +22,7 @@ const NOTES: Note[] = [
     icon: '❄️',
     hue: 350,
     title: 'Christmas in the mountains',
-    text: <>Cranberry glass, fresh snow and a village that lights up after dark. Pick <b>Christmas</b> in Settings. Chats also do less work on every edit, reaction and typing update, whatever theme you use.</>,
+    text: <>Watch the sleigh cross the sky and snow settle below your messages. In <b>Settings → Theme</b>, pick multicolor or warm white tree lights and turn Holiday peeks on or off.</>,
     wide: true,
   },
   {

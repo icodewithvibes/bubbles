@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon'
 import { useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 
@@ -533,7 +534,7 @@ export function MicButton({ c }: { c: Chat }) {
   if (!rec)
     return (
       <button className="mic-btn" title="Record a voice message" onClick={() => void start()}>
-        <Ic name="mic" />
+        <ActionIcon name="mic" />
       </button>
     )
   return (
@@ -545,7 +546,7 @@ export function MicButton({ c }: { c: Chat }) {
       <span className="rec-time">{fmtDur((now - rec.start) / 1000)}</span>
       <canvas ref={canvas} className="rec-wave" />
       <button className="send-btn rec-send" title="Send voice message" onClick={() => finish(true)}>
-        <Ic name="up" />
+        <ActionIcon name="up" />
       </button>
     </div>
   )
@@ -821,7 +822,7 @@ function CameraModal({ c }: { c: Chat }) {
 export function CameraButton({ c }: { c: Chat }) {
   return (
     <button className="comp-plus comp-camera" title="Camera" onClick={() => openModal(<CameraModal c={c} />)}>
-      <Ic name="camera" />
+      <ActionIcon name="camera" />
     </button>
   )
 }

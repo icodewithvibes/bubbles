@@ -1,77 +1,114 @@
+import { useRef } from 'react'
+
+import { useLocal } from '@/lib/local'
+import { useStore } from '@/store'
 import village from './village.webp'
+import colorful from './village-color.webp'
+import reindeer from './reindeer.webp'
+import sleigh from './sleigh.webp'
 import { SnowStorm } from './snowstorm'
+import { Grinch } from './grinch'
 
-function Reindeer({ x, lead }: { x: number; lead?: boolean }) {
-  return (
-    <g transform={`translate(${x} 0)`} className="xm-deer">
-      <g className="xm-stride" style={{ animationDelay: `${-x * 0.004}s` }}>
-        <ellipse cx="0" cy="30" rx="13" ry="6" />
-        <path d="M10 27 Q15 18 18 14 L22 14 Q24 17 21 19 L16 22 Z" />
-        <path d="M17 14 l-2 -8 M17 10 l-4 -2 M19 14 l3 -8 M20.5 10 l4 -2" className="xm-antler" />
-        <g className="xm-legs-a">
-          <path d="M8 34 l4 9 M-8 34 l-6 8" />
-        </g>
-        <g className="xm-legs-b">
-          <path d="M5 34 l-3 9 M-5 34 l3 9" />
-        </g>
-        {lead && <circle className="xm-nose" cx="23" cy="16" r="2.4" />}
-      </g>
-    </g>
-  )
+// Both images are small transparent WebPs, decoded once for the entire team.
+let team: { deer: HTMLImageElement; santa: HTMLImageElement } | undefined
+function loadTeam() {
+  if (team) return
+  const deer = new Image()
+  const santa = new Image()
+  deer.src = reindeer
+  santa.src = sleigh
+  team = { deer, santa }
 }
 
-function Sleigh() {
-  return (
-    <div className="xm-sleigh">
-      <svg viewBox="-20 0 460 60" className="xm-sleigh-bob">
-        <g className="xm-sil">
-          {/* reins */}
-          <path d="M70 26 L 400 28" className="xm-rein" />
-          {[400, 360, 320, 280, 240, 200, 160, 120].map((x, i) => (
-            <Reindeer key={x} x={x} lead={i === 0} />
-          ))}
-          {/* sleigh */}
-          <path d="M-6 22 Q-10 40 6 44 L64 44 Q78 44 80 34 L74 34 Q72 39 62 39 L10 39 Q2 38 4 24 Z" />
-          <path d="M-2 48 Q34 52 70 48 Q84 47 86 40" className="xm-runner" />
-          <path d="M8 24 L60 24 L66 34 L6 34 Z" />
-          {/* sack and the driver */}
-          <circle cx="16" cy="16" r="11" />
-          <circle cx="44" cy="14" r="8" />
-          <path d="M38 8 Q46 -4 54 6 Z" />
-          <circle cx="55" cy="5" r="2.2" className="xm-pom" />
-        </g>
-      </svg>
-    </div>
-  )
+// Each frame of the atlas has slightly different margins. Align the harness,
+// not the hooves, to the same point through all four phases of the gallop.
+const anchors = [[.54, .51], [.53, .50], [.53, .48], [.55, .51]]
+export function drawFlight(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  const progress = (t % 54) / 19
+  if (progress >= 1 || !team?.deer.naturalWidth || !team.santa.naturalWidth) return
+  const { deer, santa } = team
+  const cell = deer.naturalWidth / 2
+  const size = Math.min(52, h * .11, Math.max(26, w * .046))
+  const width = 11.2 * size
+  const x = (w + width) * progress - width
+  const y = h * (.16 - .07 * progress) + Math.sin(t * 1.65) * size * .09
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(size, size)
+  ctx.rotate(-.045 + .012 * Math.sin(t * 1.65))
+  ctx.strokeStyle = '#eed098'
+  ctx.lineWidth = .024
+  let lastX = 1.87
+  let lastY = -.08
+  for (let i = 0; i < 8; i++) {
+    const phase = (t * 1.55 + i * .13) % 1
+    const frame = Math.floor(phase * 4)
+    const [ax, ay] = anchors[frame]
+    const cx = 3.02 + i * 1.075
+    const cy = Math.sin(phase * 2 * Math.PI) * .046 - .04
+    ctx.beginPath()
+    ctx.moveTo(lastX, lastY)
+    ctx.quadraticCurveTo((cx + lastX) / 2, (lastY + cy) / 2 + .16, cx, cy)
+    ctx.stroke()
+    ctx.drawImage(deer, (frame % 2) * cell, Math.floor(frame / 2) * cell, cell, cell, cx - ax, cy - ay, 1, 1)
+    if (i === 7) {
+      ctx.fillStyle = '#ff3751'
+      ctx.beginPath()
+      ctx.arc(cx + .92 - ax, cy + .378 - ay, .044, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+    lastX = cx
+    lastY = cy
+  }
+  ctx.drawImage(santa, 0, -.59, 2.42, 1.21)
+  ctx.restore()
 }
 
-// Anchor the glow to actual lights in the artwork. The scene and the lights
-// share one aspect ratio, including when the chat panel resizes.
-const lights = [
-  [1075, 193], [1073, 286], [1114, 321], [1039, 356], [1090, 397],
-  [1003, 426], [1146, 454], [1049, 478], [1192, 522], [976, 557],
-  [1096, 608], [1211, 655], [950, 678], [1040, 727], [1249, 753],
-  [543, 770], [797, 753], [1550, 619], [288, 695],
+// Pixel positions in the two village backgrounds. Keep the glow on the bulbs
+// at every pane size, with the same warm star and lanterns in both modes.
+const white = [
+  [1073, 286], [1114, 321], [1039, 356], [1090, 397], [1003, 426],
+  [1146, 454], [1049, 478], [1192, 522], [976, 557], [1096, 608],
+  [1211, 655], [950, 678], [1040, 727], [1249, 753],
 ]
+const colors = [
+  [1083, 278, '#ff223a'], [1100, 297, '#00ff94'], [1046, 289, '#308eff'],
+  [1128, 345, '#ffa123'], [1009, 421, '#ff2342'], [1124, 414, '#00ff94'],
+  [1053, 489, '#397dff'], [1169, 462, '#ff369f'], [1035, 551, '#ff2331'],
+  [1093, 556, '#18fe86'], [1169, 631, '#398cff'], [990, 574, '#ffbd32'],
+  [1126, 620, '#ff3984'], [964, 706, '#00ff94'], [1071, 741, '#ff2727'],
+  [1218, 741, '#3590ff'], [1189, 725, '#ff499a'], [1148, 715, '#ffc023'],
+]
+const lamps = [[543, 770], [797, 753], [1550, 619], [288, 695]]
+const lights = (bulbs: (string | number)[][]) => [[1075, 193], ...bulbs, ...lamps].map(([x, y, color], i) => (
+  <i key={x} style={{
+    left: `${Number(x) / 1672 * 100}%`, top: `${Number(y) / 941 * 100}%`,
+    color: String(color ?? '#ffb957'),
+    animationDelay: `${-i * 1.73}s`, animationDuration: `${3.4 + (i % 5) * .67}s`,
+  }} />
+))
+const multiLights = lights(colors)
+const warmLights = lights(white)
 
 export function ChristmasScene() {
+  const warm = useLocal((s) => s.warmLights)
+  const chat = useStore((s) => s.route.view === 'chat')
+  const elapsed = useRef(0)
   return (
-    <div className="xm-scene" style={{ backgroundImage: `url("${village}")` }}>
-      <div className="xm-landscape">
-        {lights.map(([x, y], i) => (
-          <i key={x} style={{
-            left: `${x / 1672 * 100}%`, top: `${y / 941 * 100}%`,
-            animationDelay: `${-i * 1.73}s`, animationDuration: `${3.4 + (i % 5) * 0.67}s`,
-          }} />
-        ))}
-      </div>
+    <div className="xm-scene" style={{ backgroundImage: `url("${warm ? village : colorful}")` }}>
+      <div className="xm-landscape">{warm ? warmLights : multiLights}</div>
       <div className="xm-moonlight" />
-      <Sleigh />
-      <SnowStorm density={0.66} crystals={false} fps={60} />
+      <SnowStorm density={.96} pile fps={60} sky={(ctx, w, h, dt) => {
+        if (!dt) return
+        loadTeam()
+        elapsed.current += dt
+        drawFlight(ctx, w, h, elapsed.current)
+      }} />
+      {chat && <Grinch />}
     </div>
   )
 }
 
 export function ChristmasParticles() {
-  return <SnowStorm density={0.42} crystals={false} fps={60} />
+  return <><SnowStorm density={.58} pile fps={60} /><Grinch /></>
 }

@@ -14,6 +14,7 @@ export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () =>
     let w = 0
     let h = 0
     let draw: (dt: number) => void = () => {}
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const resize = () => {
       const dpr = Math.min(devicePixelRatio || 1, opts.maxDpr ?? 2)
       w = canvas.clientWidth || innerWidth
@@ -22,14 +23,11 @@ export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () =>
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       draw = setup(ctx, () => ({ w, h }))
+      if (motion.matches) draw(0)
     }
     resize()
     const ro = new ResizeObserver(() => (canvas.clientWidth !== w || canvas.clientHeight !== h) && resize())
     ro.observe(canvas)
-    if (reduced()) {
-      draw(0)
-      return () => ro.disconnect()
-    }
     let raf = 0
     let last = performance.now()
     const minGap = opts.fps ? 1000 / opts.fps - 2 : 0
@@ -44,16 +42,22 @@ export function useCanvasLoop(setup: (ctx: CanvasRenderingContext2D, size: () =>
       raf = document.visibilityState === 'visible' ? requestAnimationFrame(frame) : 0
     }
     const onVis = () => {
-      if (!raf && document.visibilityState === 'visible') {
+      if (motion.matches || document.hidden) {
+        cancelAnimationFrame(raf)
+        raf = 0
+        if (motion.matches && !document.hidden) draw(0)
+      } else if (!raf) {
         last = performance.now()
         raf = requestAnimationFrame(frame)
       }
     }
-    raf = requestAnimationFrame(frame)
+    if (!motion.matches && !document.hidden) raf = requestAnimationFrame(frame)
+    motion.addEventListener('change', onVis)
     document.addEventListener('visibilitychange', onVis)
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      motion.removeEventListener('change', onVis)
       document.removeEventListener('visibilitychange', onVis)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

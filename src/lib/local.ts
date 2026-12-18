@@ -22,13 +22,22 @@ function write(key: string, v: unknown) {
 }
 
 interface Local {
+  warmLights: boolean
+  hideGrinch: boolean
   pins: string[]
   drafts: Record<string, string>
 }
 export const useLocal = create<Local>(() => ({
+  warmLights: read('bubbles.warmLights', false),
+  hideGrinch: read('bubbles.hideGrinch', false),
   pins: read<string[]>(PINS, []),
   drafts: read<Record<string, string>>(DRAFTS, {}),
 }))
+
+export function setHolidayOption(key: 'warmLights' | 'hideGrinch', value: boolean) {
+  useLocal.setState({ [key]: value })
+  write(`bubbles.${key}`, value)
+}
 
 export const isPinned = (chatId: string) => useLocal.getState().pins.includes(chatId)
 export function togglePin(chatId: string) {

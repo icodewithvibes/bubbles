@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon'
 import type * as React from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -662,7 +663,7 @@ function ChatHead({ c }: { c: Chat }) {
         {dm && <BeatsButton c={c} />}
         {dm && (
           <button className="icon-btn ch-call" title="Video call" onClick={() => startCall(c.id, other)}>
-            <Ic name="video" />
+            <ActionIcon name="video" />
           </button>
         )}
         <button
@@ -671,7 +672,7 @@ function ChatHead({ c }: { c: Chat }) {
           aria-label="Go back in time"
           onClick={() => set({ searchOpen: !(searchOpen && searchMode === 'time'), searchMode: 'time', detailsOpen: false })}
         >
-          <Ic name="history" />
+          <ActionIcon name="history" />
         </button>
         <button
           className={`icon-btn ch-search ${searchOpen && searchMode === 'search' ? 'on' : ''}`}
@@ -679,10 +680,10 @@ function ChatHead({ c }: { c: Chat }) {
           aria-label="Search messages"
           onClick={() => set({ searchOpen: !(searchOpen && searchMode === 'search'), searchMode: 'search', detailsOpen: false })}
         >
-          <Ic name="search" />
+          <ActionIcon name="search" />
         </button>
         <button className={`icon-btn ch-info ${detailsOpen ? 'on' : ''}`} title="Details" onClick={() => set({ detailsOpen: !detailsOpen, searchOpen: false })}>
-          <Ic name="info" />
+          <ActionIcon name="info" />
         </button>
       </span>
     </header>
@@ -847,7 +848,7 @@ function Composer({ c }: { c: Chat }) {
       ) : null}
       <div className="comp-row">
         <button className="comp-plus" title="Send photos or videos" onClick={() => file.current?.click()}>
-          <Ic name="plus" />
+          <ActionIcon name="plus" />
         </button>
         <CameraButton c={c} />
         <button
@@ -856,7 +857,7 @@ function Composer({ c }: { c: Chat }) {
           data-keep-pop
           onClick={(e) => (isPopoverOpen('emoji-pop') ? closePopover() : openEmojiPicker(e.currentTarget, composerApi.insert))}
         >
-          <Ic name="smile" />
+          <ActionIcon name="smile" />
         </button>
         <button
           className="comp-plus comp-sticker"
@@ -864,13 +865,13 @@ function Composer({ c }: { c: Chat }) {
           data-keep-pop
           onClick={(e) => (isPopoverOpen('sticker-pop') ? closePopover() : openStickerPicker(e.currentTarget, sendSticker))}
         >
-          <Ic name="sticker" />
+          <ActionIcon name="sticker" />
         </button>
         <button className="comp-plus comp-gif" title="GIFs" data-keep-pop onClick={(e) => (isPopoverOpen('gif-pop') ? closePopover() : openGifPicker(e.currentTarget, sendGif))}>
-          GIF
+          <ActionIcon name="gif">GIF</ActionIcon>
         </button>
         <button className="comp-plus comp-games" title="Games" aria-label="Games" onClick={() => openGamePicker(c)}>
-          <GamesIcon />
+          <ActionIcon name="games"><GamesIcon /></ActionIcon>
         </button>
         <div className="comp-field">
           <textarea
@@ -943,7 +944,7 @@ function Composer({ c }: { c: Chat }) {
               }}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), send())}
             >
-              <Ic name="up" />
+              <ActionIcon name="up" />
             </button>
           ) : (
             !editing && <MicButton c={c} />

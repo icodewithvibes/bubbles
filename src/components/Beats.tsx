@@ -1,5 +1,6 @@
 // Heartbeats UI: the 💗 button in a DM header, the send panel, and the
 // welcome-back popup with a different hand-made animation for each kind.
+import { ActionIcon } from './ActionIcon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -218,9 +219,11 @@ export function BeatsButton({ c }: { c: Chat }) {
       data-keep-pop
       onClick={(e) => (isPopoverOpen('hb-pop') ? closePopover() : openPopover(<SendPanel c={c} />, e.currentTarget, { place: 'bottom', cls: 'hb-pop' }))}
     >
-      <svg viewBox="0 0 24 24" className="hb-ico">
-        <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.7 1.3 4.6 2.7.9-1.4 2.4-2.7 4.6-2.7 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z" />
-      </svg>
+      <ActionIcon name="heart">
+        <svg viewBox="0 0 24 24" className="hb-ico">
+          <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.7 1.3 4.6 2.7.9-1.4 2.4-2.7 4.6-2.7 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z" />
+        </svg>
+      </ActionIcon>
       {waiting > 0 && <span className="hb-count">{waiting > 99 ? '99+' : waiting}</span>}
     </button>
   )

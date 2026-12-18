@@ -80,7 +80,7 @@
 }
 .xm-landscape i {
   position: absolute; width: 2.1cqw; height: 2.1cqw; margin: -1.05cqw;
-  background: radial-gradient(circle, #fff 0 3%, #ffeac8 5%, #ffb64e80 16%, transparent 67%);
+  background: radial-gradient(circle, #fff 0 3%, #ffeac8 5%, color-mix(in srgb, currentColor 68%, transparent) 16%, transparent 67%);
   animation: xm-glint ease-in-out infinite;
 }
 .xm-landscape i:first-child { width: 6.5cqw; height: 6.5cqw; margin: -3.25cqw; }
@@ -95,31 +95,35 @@
     radial-gradient(circle at 43% 12%, #fffdf2 0 2.1cqh, #e1edff 2.25cqh, #c8dfff55 2.45cqh, transparent 8cqh),
     radial-gradient(ellipse 39% 16% at 43% 12%, #96c5ff69, transparent);
 }
-.xm-sleigh { position: absolute; top: 9%; left: 0; width: clamp(158px, 26cqw, 300px); animation: xm-fly 54s linear infinite; }
-.xm-sleigh-bob { width: 100% !important; height: auto !important; aspect-ratio: 460 / 60; display: block; animation: xm-sleigh-bob 2.4s ease-in-out infinite; }
-@keyframes xm-fly {
-  0% { transform: translate(-105%, 4cqh) rotate(-5deg); }
-  34%, 100% { transform: translate(105cqw, -3cqh) rotate(-2deg); }
+.xm-options { margin: 0 0 14px; }
+.xm-options .seg button.on { box-shadow: var(--rim); }
+.xm-options .seg button::before {
+  content: ''; width: 6px; height: 6px; margin-right: 13px; border-radius: 50%;
+  background: #ff4853; box-shadow: 7px 0 #37dc92, 14px 0 #55aeff;
 }
-@keyframes xm-sleigh-bob { 50% { transform: translateY(3px) rotate(.6deg); } }
-.xm-sil { fill: #02091a; stroke: #02091a; }
-.xm-sil path, .xm-sil ellipse, .xm-sil circle { stroke-width: 0; }
-.xm-rein, .xm-antler, .xm-legs-a path, .xm-legs-b path, .xm-runner { fill: none; stroke: #02091a; stroke-width: 2.2 !important; stroke-linecap: round; }
-.xm-rein { stroke-width: 1 !important; opacity: 0.8; }
-.xm-legs-a { animation: xm-gallop .68s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: top; }
-.xm-legs-b { animation: xm-gallop .68s ease-in-out infinite alternate-reverse; transform-box: fill-box; transform-origin: top; }
-@keyframes xm-gallop { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
-/* Position stays on the outer SVG group. Animate only its contents so the
-   keyframes cannot replace the translate that spaces out the team. */
-.xm-stride { animation: xm-deer .68s ease-in-out infinite alternate; }
-@keyframes xm-deer { to { transform: translateY(-2px); } }
-.xm-nose { fill: #ff2a2a !important; animation: xm-nose 1s ease-in-out infinite alternate; }
-@keyframes xm-nose { from { opacity: 0.7; } to { opacity: 1; } }
-.xm-pom { fill: #e8eefc !important; }
-
+.xm-options .seg button + button::before { background: #ffe9bd; box-shadow: 7px 0 #ffe9bd, 14px 0 #ffe9bd; }
+.xm-peek {
+  position: absolute; left: 0; width: clamp(105px, 17%, 185px); aspect-ratio: 1;
+  transform: translateY(-50%); pointer-events: none; overflow: visible;
+}
+.xm-peek.right { left: auto; right: 0; transform: translateY(-50%) scaleX(-1); }
+.xm-lean { position: absolute; inset: 0; transform: translateX(-115%); }
+.xm-lean img {
+  position: absolute; width: 212%; max-width: none; left: -83%; top: -15%;
+  transform-origin: 40% 43%; transform: rotate(22deg);
+  filter: url(#xm-key); mask-image: linear-gradient(black 0 46%, transparent 58%);
+}
+.xm-peek.grumble img {
+  width: 100%; left: 0; top: 0; transform: none; filter: none; mask-image: none;
+}
+:root[data-app-theme="christmas"] svg.xm-icon {
+  width: 25px; height: 25px; pointer-events: none; fill: none; stroke: #edf6ff;
+}
+:root[data-app-theme="christmas"] :is(.mic-btn, .send-btn, .sb-search) svg.xm-icon { width: 20px; height: 20px; }
+:root[data-app-theme="christmas"] .msgs { padding-bottom: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .xm-scene *, .forced, .forced * { animation: none !important; }
-  .xm-sleigh, .forced-flakes { display: none; }
+  .xm-peek, .forced-flakes { display: none; }
   .xm-landscape i { opacity: .25; }
 }
 

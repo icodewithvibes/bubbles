@@ -2,6 +2,8 @@
 // close and a few big out-of-focus flakes drifting past the "lens". Wind comes
 // in smooth swells and gusts, flakes swirl away from the cursor, and (optionally)
 // snow piles up along the bottom of the screen and slowly settles.
+import { useRef } from 'react'
+import { COLUMN as COL, snowpack } from './snowpack'
 import { useCanvasLoop } from './ambient'
 
 // Pointer shared by every storm on the page (the canvas itself can't be hovered).
@@ -112,7 +114,16 @@ interface Flake {
   px: number
 }
 
-export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: { density?: number; pile?: boolean; crystals?: boolean; fps?: number }) {
+interface StormOptions {
+  density?: number
+  pile?: boolean
+  crystals?: boolean
+  fps?: number
+  sky?: (ctx: CanvasRenderingContext2D, w: number, h: number, dt: number) => void
+}
+
+export function SnowStorm({ density = 1, pile = false, crystals = true, fps, sky }: StormOptions) {
+  const depth = useRef<Float32Array | undefined>(undefined)
   const ref = useCanvasLoop((ctx, size) => {
     const { w, h } = size()
     const dots = [1.2, 1.8, 2.6, 3.4].map(dotSprite)
@@ -127,7 +138,7 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: {
       const kind: Flake['kind'] = roll < 0.55 ? 0 : roll < 0.88 || !crystals ? 1 : roll < 0.985 ? 2 : 3
       const z = kind === 0 ? Math.random() * 0.3 : kind === 1 ? 0.3 + Math.random() * 0.35 : kind === 2 ? 0.65 + Math.random() * 0.3 : 1
       const img = kind === 0 ? dots[Math.random() < 0.6 ? 0 : 1] : kind === 1 ? dots[2 + Math.round(Math.random())] : kind === 2 ? xtals[Math.floor(Math.random() * xtals.length)] : bokeh
-      const sz = kind === 3 ? 26 + Math.random() * 40 : img.width
+      const sz = kind === 3 ? 18 + Math.random() * 22 : kind === 2 ? img.width * .58 : img.width
       return {
         x: Math.random() * w,
         y: top ? -sz - Math.random() * 60 : Math.random() * h,
@@ -140,18 +151,19 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: {
         vr: (Math.random() - 0.5) * (kind === 2 ? 1.4 : 0),
         img,
         size: sz,
-        a: kind === 0 ? 0.35 + Math.random() * 0.3 : kind === 1 ? 0.6 + Math.random() * 0.3 : kind === 2 ? 0.85 : 0.5 + Math.random() * 0.3,
+        a: kind === 0 ? 0.35 + Math.random() * 0.3 : kind === 1 ? 0.6 + Math.random() * 0.3 : kind === 2 ? 0.68 : 0.5 + Math.random() * 0.3,
         kind,
         px: 0,
       }
     }
     const flakes = Array.from({ length: n }, () => make(false)).sort((a, b) => a.z - b.z)
     // Snow pile: heights in 6px columns along the bottom edge.
-    const COL = 6
-    const cols = Math.ceil(w / COL) + 2
-    const heap = new Float32Array(cols)
+    const { heap, max: MAX, land, settle } = snowpack(w, h, depth.current)
+    depth.current = heap
+    const cols = heap.length
+    const bounds = ctx.canvas.getBoundingClientRect()
+    let gustEnd = 0
     const glints = Array.from({ length: Math.round(w / 40) }, () => ({ i: Math.floor(Math.random() * cols), ph: Math.random() * 6.28, sp: 1 + Math.random() * 2 }))
-    const MAX = Math.min(34, h * 0.05)
     let t = 0
     let gust = 0
     let gustTarget = 0
@@ -199,29 +211,26 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: {
       // Wind: slow swells plus the odd gust that builds, holds and dies away.
       nextGust -= dt
       if (nextGust <= 0) {
-        gustTarget = (Math.random() < 0.5 ? -1 : 1) * (70 + Math.random() * 120)
+        gustTarget = (Math.random() < 0.5 ? -1 : 1) * (28 + Math.random() * 44)
         nextGust = 12 + Math.random() * 14
-        setTimeout(() => (gustTarget = 0), 2500 + Math.random() * 2000)
+        gustEnd = t + 2.5 + Math.random() * 2
       }
+      if (t > gustEnd) gustTarget = 0
       gust += (gustTarget - gust) * Math.min(1, dt * 0.9)
-      mouseWind += ((ptr.on ? ptr.vx * 6 : 0) - mouseWind) * Math.min(1, dt * 2)
+      mouseWind += ((ptr.on ? Math.max(-45, Math.min(45, ptr.vx * 4)) : 0) - mouseWind) * Math.min(1, dt * 2)
       ptr.vx *= 0.9
       const wind = Math.sin(t * 0.13) * 22 + Math.sin(t * 0.37 + 1.3) * 10 + gust + mouseWind
       const gustiness = Math.min(1, Math.abs(gust) / 150)
 
       ctx.clearRect(0, 0, w, h)
-      let drewHeap = !pile
+      sky?.(ctx, w, h, dt)
       for (const f of flakes) {
-        if (!drewHeap && f.z > 0.62) {
-          drawHeap()
-          drewHeap = true
-        }
         const sway = Math.sin(t * f.fr + f.ph) * f.amp * (0.4 + f.z)
-        let vx = wind * (0.25 + f.z * 0.95) + sway + f.px
+        let vx = wind * (0.25 + f.z * 0.95) + sway
         // Flakes swirl out of the cursor's way (only the closer layers).
         if (ptr.on && f.z > 0.3) {
-          const dx = f.x - ptr.x
-          const dy = f.y - ptr.y
+          const dx = f.x - (ptr.x - bounds.left)
+          const dy = f.y - (ptr.y - bounds.top)
           const d2 = dx * dx + dy * dy
           if (d2 < 120 * 120) {
             const k = (1 - Math.sqrt(d2) / 120) * 260 * f.z
@@ -239,7 +248,7 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: {
         if (pile && f.kind !== 3 && f.z > 0.25) {
           const i = Math.floor((f.x + COL) / COL)
           if (i >= 0 && i < cols && f.y > h - heap[i] - 1) {
-            heap[i] = Math.min(MAX, heap[i] + (f.kind === 2 ? 0.9 : 0.45))
+            land(i, f.kind === 2 ? 1.1 : .55)
             Object.assign(f, make(true, f.kind))
             continue
           }
@@ -247,24 +256,20 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: {
         if (f.y > h + s) Object.assign(f, make(true, f.kind))
         if (f.x > w + s) f.x = -s
         else if (f.x < -s) f.x = w + s
-        ctx.globalAlpha = f.a
+        ctx.globalAlpha = f.a * (.85 + .15 * Math.sin(t * 2 + f.ph))
         if (f.kind === 2) {
           ctx.save()
           ctx.translate(f.x, f.y)
           ctx.rotate(f.rot)
-          ctx.drawImage(f.img, -s / 2, -s / 2)
+          ctx.scale(.8 + .2 * Math.sin(f.rot * 2), 1)
+          ctx.drawImage(f.img, -s / 2, -s / 2, s, s)
           ctx.restore()
         } else ctx.drawImage(f.img, f.x - s / 2, f.y - s / 2, s, s)
       }
       ctx.globalAlpha = 1
-      if (!drewHeap) drawHeap()
       if (pile) {
-        // Settle: spread into neighbours (no spikes), blow downwind, melt a touch.
-        for (let k = 1; k < cols - 1; k++) {
-          const avg = (heap[k - 1] + heap[k + 1]) / 2
-          heap[k] += (avg - heap[k]) * Math.min(1, dt * 3)
-          heap[k] = Math.max(0, heap[k] - dt * 0.06)
-        }
+        settle(dt)
+        drawHeap()
       }
     }
   }, { maxDpr: 1.25, fps })

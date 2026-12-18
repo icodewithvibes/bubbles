@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon'
 import { memo } from 'react'
 import { fmtListTime, ms } from '@/kit/util.js'
 import {
@@ -66,7 +67,7 @@ export function Rail() {
       <span className="rail-sep" />
       {groups.map(item)}
       <button className="rail-item rail-add" data-tip="Create a Group" onClick={() => openCompose(true)}>
-        <Ic name="plus" />
+        <ActionIcon name="plus" />
       </button>
     </nav>
   )
@@ -164,7 +165,7 @@ function ChatList() {
   return (
     <div id="chatList" className="chat-list">
       <a className={`nav-row ${friendsActive ? 'active' : ''}`} href="#/friends">
-        <Ic name="users" />
+        <ActionIcon name="users" />
         <span>Friends</span>
         {pending > 0 && <span className="pill-badge">{pending}</span>}
       </a>
@@ -258,10 +259,10 @@ function UserPanel() {
         </span>
       </button>
       <button className={`icon-btn ${dnd ? 'dnd-on' : ''}`} title={dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb'} onClick={(e) => openDndMenu(e.currentTarget)}>
-        <Moon />
+        <ActionIcon name="moon"><Moon /></ActionIcon>
       </button>
       <button className="icon-btn" title="Settings" onClick={openSettings}>
-        <Ic name="settings" />
+        <ActionIcon name="settings" />
       </button>
     </div>
   )
@@ -317,7 +318,7 @@ export function Sidebar() {
       <header className="sb-head">
         <h1>Messages</h1>
         <button className="icon-btn" title="New message" onClick={() => openCompose(false)}>
-          <Ic name="compose" />
+          <ActionIcon name="compose" />
         </button>
       </header>
       <div className="sb-search">

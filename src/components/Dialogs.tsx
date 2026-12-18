@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { setHolidayOption, useLocal } from '@/lib/local'
 import { compressImage } from '@/kit/util.js'
 import { byName, friendIds, myDnd, presenceOf, presenceText, relWith, user } from '@/lib/select'
 import type { Chat } from '@/lib/types'
@@ -348,6 +349,24 @@ export function pickAvatar() {
 // ============================================================================
 const ACCENTS = ['#0a84ff', '#34c759', '#af52de', '#ff2d55', '#ff9500', '#5e5ce6']
 
+function ChristmasOptions() {
+  const warm = useLocal((s) => s.warmLights)
+  const hide = useLocal((s) => s.hideGrinch)
+  return (
+    <div className="xm-options">
+      <div className="seg" role="group" aria-label="Christmas tree lights">
+        <button className={warm ? '' : 'on'} aria-pressed={!warm} onClick={() => setHolidayOption('warmLights', false)}>Multicolor</button>
+        <button className={warm ? 'on' : ''} aria-pressed={warm} onClick={() => setHolidayOption('warmLights', true)}>Warm white</button>
+      </div>
+      <label className="set-row toggle">
+        <span>Holiday peeks<small>The Grinch and Grumble occasionally peek into chat.</small></span>
+        <input type="checkbox" checked={!hide} onChange={(e) => setHolidayOption('hideGrinch', !e.target.checked)} />
+        <i className="switch" />
+      </label>
+    </div>
+  )
+}
+
 function Settings() {
   const me = useStore((s) => s.me)!
   useStore((s) => s.tick)
@@ -501,6 +520,7 @@ function Settings() {
         </section>
         <section>
           <h3>Theme</h3>
+          {appTheme === 'christmas' && <ChristmasOptions />}
           <div className="theme-grid">
             {THEMES.map((t) => (
               <button key={t.id} className={`theme-card ${appTheme === t.id ? 'on' : ''}`} onClick={() => applyTheme(t.id)}>
