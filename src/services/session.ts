@@ -50,11 +50,11 @@ import {
   myDnd,
   pairId,
   relWith,
-  sortedChats,
   user,
 } from '@/lib/select'
 import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
 import { get, initialState, set, toast } from '@/store'
+import { updateMessages } from '@/lib/messageChanges'
 import { flushDrafts } from '@/lib/local'
 
 const userRef = (uid: string) => doc(db, 'users', uid)
@@ -301,10 +301,9 @@ function watchUser(uid: string) {
       (snap) => {
         if (!snap.exists()) return
         const profile = { id: uid, ...snap.data({ serverTimestamps: 'estimate' }) } as UserProfile
-        set((s) => ({ users: { ...s.users, [uid]: profile } }))
+        const first = !get().me
+        set((s) => ({ users: { ...s.users, [uid]: profile }, me: uid === s.uid ? profile : s.me }))
         if (uid === get().uid) {
-          const first = !get().me
-          set({ me: profile })
           applyMyDndExpiry()
           if (first) {
             set({ screen: 'app' })
@@ -490,18 +489,24 @@ function listenMessages() {
   const id = get().msgChatId
   if (!id) return
   const q = query(collection(db, 'chats', id, 'messages'), orderBy('createdAt', 'desc'), limit(live.msgLimit))
+  // Each new query (including a larger history window) starts with a full snapshot.
+  let current: Message[] | undefined
+  const decode = (d: import('firebase/firestore').QueryDocumentSnapshot) => ({
+    ...toMsg(d),
+    pending: d.metadata.hasPendingWrites,
+  })
   live.msgUnsub = onSnapshot(
     q,
     { includeMetadataChanges: true },
     (snap) => {
       if (get().msgChatId !== id) return
-      const msgs = snap.docs
-        .map(
-          (d) =>
-            ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }) as Message,
-        )
-        .reverse()
-      set({ msgs, hasMore: snap.size >= live.msgLimit })
+      const msgs = current
+        ? updateMessages(current, snap.docChanges({ includeMetadataChanges: true }), decode)
+        : snap.docs.map(decode).reverse()
+      if (msgs !== current) {
+        current = msgs
+        set({ msgs, hasMore: snap.size >= live.msgLimit })
+      }
       maybeMarkRead()
     },
     (e) => onListenError(e, () => get().msgChatId === id && listenMessages()),
@@ -851,7 +856,7 @@ function maybeNotify(c: Chat, prev?: Chat) {
 }
 
 function updateBadge() {
-  N.setBadge(sortedChats().filter((c) => isUnread(c) && !isMuted(c)).length)
+  N.setBadge(Object.values(get().chats).filter((c) => isUnread(c) && !isMuted(c)).length)
 }
 
 export async function enableNotifications() {

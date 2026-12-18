@@ -25,12 +25,12 @@ export function Avatar({ u, size = 40, presence }: { u: Partial<UserProfile> & {
 
 export function UserAvatar({ uid, size = 40, withPresence = false }: { uid: string; size?: number; withPresence?: boolean }) {
   useStore((s) => s.users[uid])
-  useStore((s) => (withPresence ? s.tick : 0))
-  return <Avatar u={user(uid)} size={size} presence={withPresence ? presenceOf(uid) : null} />
+  const presence = useStore(() => withPresence ? presenceOf(uid) : null)
+  return <Avatar u={user(uid)} size={size} presence={presence} />
 }
 
 export function ChatAvatar({ c, size = 44, withPresence = true }: { c: Chat; size?: number; withPresence?: boolean }) {
-  useStore((s) => s.users)
+  useStore((s) => c.type === 'group' ? s.users : null)
   if (c.type === 'dm') return <UserAvatar uid={otherMember(c)} size={size} withPresence={withPresence} />
   if (c.photoURL) return <Avatar u={{ id: c.id, displayName: chatTitle(c), photoURL: c.photoURL }} size={size} />
   const others = c.members.filter((m) => m !== get().uid).slice(0, 2)

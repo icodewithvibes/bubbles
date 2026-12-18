@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.11.0'
+export const APP_VERSION = '2.12.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,13 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '❄️',
+    hue: 350,
+    title: 'Christmas in the mountains',
+    text: <>Cranberry glass, fresh snow and a village that lights up after dark. Pick <b>Christmas</b> in Settings. Chats also do less work on every edit, reaction and typing update, whatever theme you use.</>,
+    wide: true,
+  },
   {
     icon: '✍️',
     hue: 150,
@@ -84,13 +91,6 @@ const NOTES: Note[] = [
         Tap the <b>controller</b> next to GIF. New: <b>Flip</b>, <b>Pebbles</b>, <b>Pairs</b> and <b>Darts</b>. Both players' photos face off on each side. See your record against each person, and <b>Nudge</b> them when it's their turn.
       </>
     ),
-    wide: true,
-  },
-  {
-    icon: '🎄',
-    hue: 0,
-    title: 'Christmas is here',
-    text: <>The Christmas theme is smoother and looks festive inside chats too. Don’t like it? Change it in Settings.</>,
     wide: true,
   },
 ]

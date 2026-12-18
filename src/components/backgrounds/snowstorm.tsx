@@ -112,11 +112,11 @@ interface Flake {
   px: number
 }
 
-export function SnowStorm({ density = 1, pile = false, crystals = true }: { density?: number; pile?: boolean; crystals?: boolean }) {
+export function SnowStorm({ density = 1, pile = false, crystals = true, fps }: { density?: number; pile?: boolean; crystals?: boolean; fps?: number }) {
   const ref = useCanvasLoop((ctx, size) => {
     const { w, h } = size()
     const dots = [1.2, 1.8, 2.6, 3.4].map(dotSprite)
-    const xtals = [0, 1, 2, 3].flatMap((v) => [7, 10, 14].map((r) => crystalSprite(r, v)))
+    const xtals = !crystals ? [] : [0, 1, 2, 3].flatMap((v) => [7, 10, 14].map((r) => crystalSprite(r, v)))
     const bokeh = bokehSprite(60)
     // Fewer flakes on modest machines (most Chromebooks).
     const weak = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
@@ -267,6 +267,6 @@ export function SnowStorm({ density = 1, pile = false, crystals = true }: { dens
         }
       }
     }
-  }, { maxDpr: 1.25 })
+  }, { maxDpr: 1.25, fps })
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />
 }

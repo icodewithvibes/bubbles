@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { fmtListTime, ms } from '@/kit/util.js'
 import {
   chatTitle,
@@ -28,11 +29,9 @@ const pref = (k: string, d: string) => {
 }
 
 function useNav() {
-  // Any change to chats, users, rels or the clock redraws the navigation.
   useStore((s) => s.chats)
   useStore((s) => s.users)
   useStore((s) => s.rels)
-  useStore((s) => s.tick)
   return useStore((s) => s.route)
 }
 
@@ -73,12 +72,15 @@ export function Rail() {
   )
 }
 
-function ChatRow({ c, active }: { c: Chat; active: boolean }) {
-  const typing = typers(c)
+const ChatRow = memo(function ChatRow({ c, active, title, preview, muted }: {
+  c: Chat; active: boolean; title: string; preview: string; muted: boolean; day: string
+}) {
+  // Only conversations with a typing indicator need to react to its expiry.
+  const typing = useStore(() => !!c.typing && typers(c).length > 0)
   const lm = c.lastMessage
   const peek = usePeek(c)
   const pinned = useLocal((s) => s.pins.includes(c.id))
-  const draft = useLocal((s) => s.drafts[c.id])
+  const draft = useLocal((s) => active ? undefined : s.drafts[c.id])
   return (
     <>
     <a
@@ -102,13 +104,13 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
       <ChatAvatar c={c} size={44} />
       <span className="cr-body">
         <span className="cr-top">
-          <span className="cr-name">{chatTitle(c)}</span>
+          <span className="cr-name">{title}</span>
           {pinned && (
             <span className="cr-pin" title="Pinned">
               <Ic name="pin" />
             </span>
           )}
-          {isMuted(c) && (
+          {muted && (
             <span className="cr-muted" title="Alerts hidden">
               <Ic name="bellOff" />
             </span>
@@ -116,7 +118,7 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
           <span className="cr-time">{lm ? fmtListTime(ms(lm.createdAt)) : ''}</span>
         </span>
         <span className="cr-preview">
-          {typing.length ? (
+          {typing ? (
             <>
               <i className="typing-mini">
                 <b />
@@ -130,7 +132,7 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
               <b className="cr-draft">Draft:</b> {draft}
             </>
           ) : (
-            previewText(c)
+            preview
           )}
         </span>
       </span>
@@ -138,9 +140,11 @@ function ChatRow({ c, active }: { c: Chat; active: boolean }) {
     {peek.card}
     </>
   )
-}
+})
 
 function ChatList() {
+  // Refresh Yesterday/weekday labels at local midnight.
+  const day = useStore(() => new Date().toDateString())
   const route = useNav()
   const search = useStore((s) => s.search)
   const q = search.trim().toLowerCase()
@@ -165,7 +169,10 @@ function ChatList() {
         {pending > 0 && <span className="pill-badge">{pending}</span>}
       </a>
       {chats.length ? (
-        chats.map((c) => <ChatRow key={c.id} c={c} active={activeId === c.id} />)
+        chats.map((c) => (
+          <ChatRow key={c.id} c={c} active={activeId === c.id} title={chatTitle(c)}
+            preview={previewText(c)} muted={isMuted(c)} day={day} />
+        ))
       ) : (
         <div className="list-empty">
           {q ? (
@@ -239,9 +246,8 @@ export function openDndMenu(anchor: Element) {
 function UserPanel() {
   const me = useStore((s) => s.me)
   const uid = useStore((s) => s.uid)
-  useStore((s) => s.tick)
+  const dnd = useStore(myDnd)
   if (!me || !uid) return null
-  const dnd = myDnd()
   return (
     <div id="userPanel" className="user-panel">
       <button className="up-me" title="Set status" onClick={(e) => openStatusMenu(e.currentTarget)}>

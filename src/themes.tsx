@@ -47,7 +47,6 @@ const SnowFx = lazy(() => import('./components/backgrounds/snowstorm').then((m) 
 const xmas = () => import('./components/backgrounds/christmas')
 const ChristmasBg = lazy(() => xmas().then((m) => ({ default: m.ChristmasScene })))
 const ChristmasFx = lazy(() => xmas().then((m) => ({ default: m.ChristmasParticles })))
-const ChristmasTop = lazy(() => xmas().then((m) => ({ default: m.ChristmasLights })))
 
 function sleeps() {
   const now = new Date()
@@ -65,16 +64,14 @@ export const THEMES: AppTheme[] = [
   { id: 'default', name: 'Classic', tagline: 'The original iMessage look', preview: 'linear-gradient(135deg,#5ac8fa,#0a64ff)' },
   {
     id: 'christmas',
-    tint: '#c8202f',
+    tint: '#17355a',
     Particles: ChristmasFx,
     name: 'Christmas',
     get tagline() {
-      return `Snowy village, twinkling tree, a sneaky gremlin · ${sleeps()}`
+      return `Cranberry glass and alpine lights · ${sleeps()}`
     },
-    preview:
-      'radial-gradient(circle at 78% 22%,#fff6c8 0 4%,transparent 5%),radial-gradient(circle at 20% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 55% 18%,#fff 0 1px,transparent 2px),radial-gradient(circle at 30% 80%,#ff4d4d 0 3%,transparent 4%),radial-gradient(circle at 50% 72%,#ffd23f 0 3%,transparent 4%),radial-gradient(circle at 70% 82%,#4dff88 0 3%,transparent 4%),linear-gradient(180deg,#0a1330 0%,#16294f 55%,#e9f0ff 56%,#cfdcf5 100%)',
+    preview: 'radial-gradient(circle at 65% 28%,#fff 0 2%,#ffbd77 3%,transparent 8%),linear-gradient(145deg,#081b3e,#345585 58%,#b72546 59%,#771332)',
     Background: ChristmasBg,
-    Overlay: ChristmasTop,
   },
   {
     id: 'glass',

@@ -1033,3 +1033,24 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
 @media (prefers-reduced-motion: reduce) { .ac-chip { animation: none; } }
 .ac-chip { transition: opacity .35s ease, transform .35s ease, filter .35s ease; }
 .ac-chip.faded { opacity: 0; transform: translateY(3px) scale(.97); filter: blur(1px); pointer-events: none; }
+
+/* Keep the sidebar behind transparent themes out of the mobile chat. */
+@media (max-width: 760px) {
+  :root[data-app-theme] #app.show-main .sidebar { visibility: hidden; }
+}
+
+/* The toolbar and the text field need separate rows on phones and narrow panes. */
+.composer { container-type: inline-size; }
+@container (max-width: 500px) {
+  .comp-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; justify-items: center; }
+  .comp-field { grid-column: 1 / -1; width: 100%; min-width: 0; }
+  .comp-field textarea { min-width: 0; font-size: 16px; }
+}
+@media (max-width: 440px) {
+  .chat-head { padding-inline: 5px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ch-who { max-width: 100%; min-width: 0; padding-inline: 2px; }
+  .ch-actions { gap: 0; }
+  .ch-actions .icon-btn { width: clamp(30px, 9vw, 36px); }
+  .ch-name, .ch-sub { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ch-chev { display: none; }
+}

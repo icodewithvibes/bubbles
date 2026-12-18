@@ -38,13 +38,14 @@ const load = () =>
   }))
 
 const keep = new Set<string>(read<string[]>(KEEP, []))
-const names = new Set<string>()
+const learned = new Set(keep)
 /** Everyone's names (so "gabbu" or "jonny" in lowercase are never "fixed"). */
 export function learnNames(list: string[]) {
-  for (const n of list) for (const w of n.toLowerCase().split(/[^a-z]+/)) if (w.length > 1) names.add(w)
+  for (const n of list) for (const w of n.toLowerCase().split(/[^a-z]+/)) if (w.length > 1) learned.add(w)
 }
 const learn = (w: string) => {
   keep.add(w.toLowerCase())
+  learned.add(w.toLowerCase())
   write(KEEP, [...keep].slice(-2000))
 }
 
@@ -79,15 +80,21 @@ const BOUNDARY = /^[ .,!?;:\n]$/
 export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, text: string, setText: (t: string) => void) {
   const [fix, setFix] = useState<Fix | null>(null)
   const caret = useRef<number | null>(null)
-  const on = useRef(autocorrectOn())
+  const on = useRef<boolean | null>(null)
+  if (on.current === null) on.current = autocorrectOn()
 
   useEffect(() => {
     const el = ta.current
     if (!el) return
-    const warm = () => void load()
-    el.addEventListener('focus', warm, { once: true })
-    if (document.activeElement === el) warm()
-    const sync = () => (on.current = autocorrectOn())
+    const warm = () => {
+      if (on.current) void load()
+    }
+    el.addEventListener('focus', warm)
+    const sync = () => {
+      on.current = autocorrectOn()
+      if (document.activeElement === el) warm()
+    }
+    sync()
     addEventListener('storage', sync)
     addEventListener('bubbles:autocorrect', sync)
     return () => {
@@ -130,7 +137,6 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
       if (pos !== el.selectionEnd || value[pos - 1] !== tail) return value
       const end = pos - 1
       const { start, word } = wordBefore(value, end)
-      const learned = new Set([...keep, ...names])
       if (!word || /['’]/.test(word) || protectedSpot(value, start, end) || foreignContext(value.slice(0, start), dict, learned)) return value
       if (/\S/.test(value.slice(end + 1, end + 2) || '')) return value // typing in the middle of a word
       const v = check(word, dict, { learned, sentenceStart: atSentenceStart(value, start) })

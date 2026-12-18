@@ -77,15 +77,20 @@ export function isEmojiOnly(text) {
 // ---------- time ----------
 const DAY = 86400000;
 const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-export const fmtClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// Share locale formatters across rows instead of constructing one per timestamp.
+const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+const weekday = new Intl.DateTimeFormat([], { weekday: 'long' });
+const shortDate = new Intl.DateTimeFormat([], { month: 'numeric', day: 'numeric', year: '2-digit' });
+const stampDate = new Intl.DateTimeFormat([], { weekday: 'short', month: 'short', day: 'numeric' });
+export const fmtClock = (t) => clock.format(t);
 
 export function fmtListTime(t) {
   if (!t) return '';
   const today = startOfDay(Date.now());
   if (t >= today) return fmtClock(t);
   if (t >= today - DAY) return 'Yesterday';
-  if (t >= today - 6 * DAY) return new Date(t).toLocaleDateString([], { weekday: 'long' });
-  return new Date(t).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' });
+  if (t >= today - 6 * DAY) return weekday.format(t);
+  return shortDate.format(t);
 }
 
 // iMessage-style centered stamp: "Today 3:14 PM", "Monday 9:02 AM", "Sat, Oct 3 at 3:14 PM"
@@ -94,8 +99,8 @@ export function fmtStamp(t) {
   let day;
   if (t >= today) day = 'Today';
   else if (t >= today - DAY) day = 'Yesterday';
-  else if (t >= today - 6 * DAY) day = new Date(t).toLocaleDateString([], { weekday: 'long' });
-  else return `<b>${new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</b> at ${fmtClock(t)}`;
+  else if (t >= today - 6 * DAY) day = weekday.format(t);
+  else return `<b>${stampDate.format(t)}</b> at ${fmtClock(t)}`;
   return `<b>${day}</b> ${fmtClock(t)}`;
 }
 

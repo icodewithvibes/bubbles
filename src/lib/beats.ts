@@ -153,32 +153,43 @@ export async function markBeatsSeen(chatId: string, from: string, d: BeatDoc) {
 
 /** Keep one listener per DM for each direction. Mounted once in the app shell. */
 export function useBeatsWatcher() {
-  const chats = useStore((s) => s.chats)
   const uid = useStore((s) => s.uid)
-  const dmKey = Object.values(chats)
-    .filter((c) => c.type === 'dm')
-    .map((c) => c.id)
-    .sort()
-    .join(',')
   useEffect(() => {
-    if (!uid || !dmKey) return
-    const stops = dmKey.split(',').flatMap((id) => {
-      const c = get().chats[id]
-      if (!c) return []
-      const other = otherMember(c)
-      return [
-        onSnapshot(
-          ref(id, other),
+    if (!uid) return
+    const stops = new Map<string, () => void>()
+    const sync = (chats: Record<string, Chat>) => {
+      for (const [id, stop] of stops) {
+        if (chats[id]?.type === 'dm') continue
+        stop()
+        stops.delete(id)
+      }
+      for (const c of Object.values(chats)) {
+        const { id } = c
+        if (c.type !== 'dm' || stops.has(id)) continue
+        const incoming = onSnapshot(
+          ref(id, otherMember(c)),
           (s) => useBeats.setState((st) => ({ incoming: { ...st.incoming, [id]: s.exists() ? (s.data() as BeatDoc) : null } })),
           () => {},
-        ),
-        onSnapshot(
+        )
+        const outgoing = onSnapshot(
           ref(id, uid),
           (s) => !queue.has(id) && useBeats.setState((st) => ({ outgoing: { ...st.outgoing, [id]: s.exists() ? (s.data() as BeatDoc) : null } })),
           () => {},
-        ),
-      ]
+        )
+        stops.set(id, () => {
+          incoming()
+          outgoing()
+        })
+      }
+    }
+    sync(get().chats)
+    const unsubscribe = useStore.subscribe((state, prev) => {
+      if (state.uid === uid && state.chats !== prev.chats) sync(state.chats)
     })
-    return () => stops.forEach((f) => f())
-  }, [uid, dmKey])
+    return () => {
+      unsubscribe()
+      stops.forEach((stop) => stop())
+      useBeats.setState({ incoming: {}, outgoing: {}, dismissed: {} })
+    }
+  }, [uid])
 }

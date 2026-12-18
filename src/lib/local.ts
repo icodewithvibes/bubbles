@@ -47,6 +47,7 @@ export function flushDrafts() {
 export const draftFor = (chatId: string) => useLocal.getState().drafts[chatId] ?? ''
 let draftTimer = 0
 export function setDraft(chatId: string, text: string) {
+  if (draftFor(chatId) === (text.trim() ? text.slice(0, 4000) : '')) return
   const drafts = { ...useLocal.getState().drafts }
   if (text.trim()) drafts[chatId] = text.slice(0, 4000)
   else delete drafts[chatId]

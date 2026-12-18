@@ -153,9 +153,12 @@ function openMsgMenu(m: Message, anchor: Element, at?: { x: number; y: number })
   )
 }
 
+const messageTime = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+})
 const fullTime = (m: Message) => {
   const t = ms(m.createdAt)
-  return t ? new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : undefined
+  return t ? messageTime.format(t) : undefined
 }
 
 /**
@@ -212,6 +215,21 @@ function swipeToReply(m: Message) {
 // ============================================================================
 // Rows
 // ============================================================================
+// A profile can arrive after the messages. Only subscribe where a name is visible.
+function DisplayName({ uid }: { uid: string }) {
+  return useStore(() => nameOf(uid))
+}
+
+function Reaction({ m, emoji, uids, uid }: { m: Message; emoji: string; uids: string[]; uid: string }) {
+  const title = useStore(() => uids.map(nameOf).join(', '))
+  return (
+    <button className={`tb ${uids.includes(uid) ? 'mine' : ''}`} title={title} onClick={() => toggleReaction(m, emoji)}>
+      {emoji}
+      {uids.length > 1 && <small>{uids.length}</small>}
+    </button>
+  )
+}
+
 const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, gameLatest }: { m: Message; mine: boolean; start: boolean; end: boolean; group: boolean; uid: string; gameLatest?: boolean }) {
   const bubbleFx = isBubbleEffect(m.effect) ? m.effect : undefined
   // Bubble effects play once per device, the first time the message shows up.
@@ -228,6 +246,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
     }
   }, [m.effect, m.id, m.pending])
   useEffect(() => {
+    if (!bubbleFx) return
     const replay = (e: Event) => {
       if ((e as CustomEvent).detail !== m.id) return
       setPlay(false)
@@ -236,7 +255,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
     }
     window.addEventListener('bubbles:replay', replay)
     return () => window.removeEventListener('bubbles:replay', replay)
-  }, [m.id])
+  }, [m.id, bubbleFx])
   const fxClass = bubbleFx ? `fx-${bubbleFx} ${play ? 'fx-play' : ''} ${revealed ? 'revealed' : ''}` : ''
   const jumbo = !m.image && !m.media && !m.sticker && !m.game && isEmojiOnly(m.text)
   const reactions = Object.entries(m.reactions ?? {})
@@ -264,7 +283,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
         </div>
       )}
       <div className="msg-col">
-        {group && !mine && start && <div className="msg-name">{nameOf(m.senderId)}</div>}
+        {group && !mine && start && <div className="msg-name"><DisplayName uid={m.senderId} /></div>}
         {m.replyTo && (
           <button
             className="reply-ref"
@@ -277,7 +296,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
             }}
           >
             <span className="reply-line" />
-            <b>{nameOf(m.replyTo.senderId)}</b> {m.replyTo.text || '📷 Photo'}
+            <b><DisplayName uid={m.replyTo.senderId} /></b> {m.replyTo.text || '📷 Photo'}
           </button>
         )}
         <div
@@ -321,10 +340,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
           {reactions.length > 0 && (
             <div className="tapbacks">
               {Object.entries(grouped).map(([e, uids]) => (
-                <button key={e} className={`tb ${uids.includes(uid) ? 'mine' : ''}`} title={uids.map(nameOf).join(', ')} onClick={() => toggleReaction(m, e)}>
-                  {e}
-                  {uids.length > 1 && <small>{uids.length}</small>}
-                </button>
+                <Reaction key={e} emoji={e} uids={uids} uid={uid} m={m} />
               ))}
             </div>
           )}
@@ -388,11 +404,16 @@ function receiptText(c: Chat, m: Message): ReactNode {
   )
 }
 
-function Rows({ c }: { c: Chat }) {
+function Receipt({ chatId, m }: { chatId: string; m: Message }) {
+  const c = useStore((s) => s.chats[chatId])
+  useStore((s) => c?.type === 'group' ? s.users : null)
+  return c ? <div className="receipt">{receiptText(c, m)}</div> : null
+}
+
+// A typing event or a read receipt does not change the message list.
+const Rows = memo(function Rows({ chatId, group }: { chatId: string; group: boolean }) {
   const msgs = useStore((s) => s.msgs)
   const uid = useStore((s) => s.uid)!
-  useStore((s) => s.users)
-  const group = c.type === 'group'
   let lastMineIdx = -1
   msgs.forEach((m, i) => {
     if (m.senderId === uid && !m.system && !m.deleted) lastMineIdx = i
@@ -419,7 +440,7 @@ function Rows({ c }: { c: Chat }) {
     if (m.system || m.deleted) {
       out.push(
         <div key={m.id} className="sys-msg" id={`m-${m.id}`}>
-          <b>{nameOf(m.senderId)}</b> {m.deleted ? 'unsent a message' : m.text}
+          <b><DisplayName uid={m.senderId} /></b> {m.deleted ? 'unsent a message' : m.text}
         </div>,
       )
       return
@@ -428,15 +449,10 @@ function Rows({ c }: { c: Chat }) {
     const start = stamp || !joins(prev, m, t - pt)
     const end = !next || !joins(next, m, nt - t) || nt - t > STAMP_GAP
     out.push(<MessageRow key={m.id} m={m} mine={m.senderId === uid} start={start} end={end} group={group} uid={uid} gameLatest={!!m.game && gameLast.get(m.game.id) === m.id} />)
-    if (i === showReceiptAt)
-      out.push(
-        <div key="receipt" className="receipt">
-          {receiptText(c, m)}
-        </div>,
-      )
+    if (i === showReceiptAt) out.push(<Receipt key="receipt" chatId={chatId} m={m} />)
   })
   return <>{out}</>
-}
+})
 
 function Typing({ c }: { c: Chat }) {
   useStore((s) => s.tick)
@@ -489,7 +505,7 @@ function Messages({ c }: { c: Chat }) {
   // Screen effects play once per device, for the newest unseen one (like iMessage
   // when you open the conversation or it arrives while you're in it).
   useEffect(() => {
-    const m = [...msgs].reverse().find((x) => isScreenEffect(x.effect) && !x.deleted)
+    const m = msgs.findLast((x) => isScreenEffect(x.effect) && !x.deleted)
     if (!m || fxSeen(m.id) || document.visibilityState !== 'visible') return
     markFxSeen(m.id)
     const t = setTimeout(() => playScreenEffect(m.effect!, m.text || effectLabel(m.effect), m.id), 150)
@@ -532,7 +548,7 @@ function Messages({ c }: { c: Chat }) {
     if (stick.current) seenUpTo.current = newLast
   }, [msgs, near, jumpTarget, history])
   const uidNow = useStore((s) => s.uid)
-  const seenIdx = seenUpTo.current ? msgs.findIndex((x) => x.id === seenUpTo.current) : -1
+  const seenIdx = jump && seenUpTo.current ? msgs.findIndex((x) => x.id === seenUpTo.current) : -1
   const newCount = jump && seenIdx >= 0 ? msgs.slice(seenIdx + 1).filter((x) => x.senderId !== uidNow && !x.system).length : 0
 
   return (
@@ -581,7 +597,7 @@ function Messages({ c }: { c: Chat }) {
           )}
         </div>
         <div className="msg-list">
-          <Rows c={c} />
+          <Rows chatId={c.id} group={c.type === 'group'} />
         </div>
         <Typing c={c} />
       </div>
@@ -614,10 +630,10 @@ function ChatHead({ c }: { c: Chat }) {
   const detailsOpen = useStore((s) => s.detailsOpen)
   const searchOpen = useStore((s) => s.searchOpen)
   const searchMode = useStore((s) => s.searchMode)
-  useStore((s) => s.tick)
-  useStore((s) => s.users)
   const dm = c.type === 'dm'
   const other = otherMember(c)
+  const subtitle = useStore(() => dm ? presenceText(other) : null)
+  useStore((s) => s.users)
   const dnd = dm && presenceOf(other) === 'dnd'
   return (
     <header className="chat-head">
@@ -638,7 +654,7 @@ function ChatHead({ c }: { c: Chat }) {
               <Moon />{' '}
             </>
           )}
-          {dm ? presenceText(other) : `${c.members.length} people`}
+          {dm ? subtitle : `${c.members.length} people`}
         </span>
       </button>
       <span className="ch-actions">
@@ -878,7 +894,7 @@ function Composer({ c }: { c: Chat }) {
                 cancel()
               } else if (e.key === 'ArrowUp' && !text) {
                 // Discord: ↑ in an empty box edits your last message.
-                const last = [...get().msgs].reverse().find((m) => m.senderId === get().uid && !m.system && !m.deleted && !m.image && !m.media && !m.sticker && !!m.text)
+                const last = get().msgs.findLast((m) => m.senderId === get().uid && !m.system && !m.deleted && !m.image && !m.media && !m.sticker && !!m.text)
                 if (last) {
                   e.preventDefault()
                   startEdit(last)

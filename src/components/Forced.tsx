@@ -21,12 +21,11 @@ function Forced() {
           </span>
         ))}
       </div>
-      <div className="forced-stamp">FORCED</div>
       <div className="forced-tree">🎄</div>
-      <h2>You've been forced!</h2>
-      <p>Everyone's on the Christmas theme now. Ho ho ho. 🎅</p>
+      <h2>Welcome to the village</h2>
+      <p>We’ve switched on the Christmas lights. You can change your theme any time in Settings.</p>
       <button className="btn primary forced-ok" onClick={closeModal}>
-        Okay fine 🙄🎁
+        Keep Christmas
       </button>
       <button
         className="link forced-change"
@@ -34,7 +33,7 @@ function Forced() {
           openSettings()
         }}
       >
-        I'm a Grinch, change it
+        Choose another theme
       </button>
     </div>
   )

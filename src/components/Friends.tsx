@@ -206,7 +206,8 @@ export function FriendsView() {
   const tab = useStore((s) => s.friendsTab)
   useStore((s) => s.rels)
   useStore((s) => s.users)
-  useStore((s) => s.tick)
+  // A clock tick only matters when an online state or relative time changes.
+  useStore(() => friendIds().map(presenceText).join('\0'))
   const pending = incoming().length
   return (
     <section className="friends">
