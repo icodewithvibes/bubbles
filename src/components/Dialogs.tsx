@@ -599,7 +599,7 @@ function AutocorrectToggle() {
   return (
     <label className="set-row toggle">
       <span>
-        Smart autocorrect<small>Fixes clear typos only. Leaves slang, names and links alone. Backspace undoes a fix.</small>
+        Smart autocorrect<small>Fixes clear typos. Tap Use for suggestions. Backspace undoes a fix and remembers your spelling.</small>
       </span>
       <input
         type="checkbox"

@@ -41,7 +41,7 @@ import { draftFor, setDraft } from '@/lib/local'
 import { learnFromMessage, learnNames, useAutocorrect } from '@/lib/useAutocorrect'
 import { openForward } from './Forward'
 import { openAddPeople, openLightbox, openProfile } from './Dialogs'
-import { themeHasBackdrop, WallLayers } from '@/themes'
+import { ChatScene, themeHasBackdrop, WallLayers } from '@/themes'
 import { EffectPicker, effectLabel, fxSeen, isBubbleEffect, isScreenEffect, markFxSeen, playScreenEffect, type EffectId } from './Effects'
 import { CameraButton, MediaContent, MicButton, UploadBar, sendFiles } from './Media'
 import { openEmojiPicker, openGifPicker } from './Pickers'
@@ -553,6 +553,7 @@ function Messages({ c }: { c: Chat }) {
 
   return (
     <div className="chat-body">
+      <ChatScene />
       <div
         id="msgs"
         className="msgs"
@@ -876,6 +877,7 @@ function Composer({ c }: { c: Chat }) {
             ref={ta}
             rows={1}
             maxLength={4000}
+            autoCorrect="off"
             placeholder={dm ? `Message ${user(otherMember(c)).displayName}` : `Message ${chatTitle(c)}`}
             aria-label="Message"
             value={text}
@@ -911,11 +913,21 @@ function Composer({ c }: { c: Chat }) {
             onBlur={() => setTimeout(stopTyping, 200)}
           />
           {ac.fix && (
-            <button className={`ac-chip${ac.faded ? ' faded' : ''}`} title="Undo (Backspace or Esc)" onPointerDown={(e) => e.preventDefault()} onClick={() => ac.undo()}>
-              <span className="ac-was">{ac.fix.from}</span>
-              <Ic name="up" />
-              <b>{ac.fix.to}</b>
-              <i>Undo</i>
+            <button
+              className={`ac-chip${ac.faded ? ' faded' : ''}`}
+              title={ac.fix.suggested ? 'Apply suggestion' : 'Undo (Backspace or Esc)'}
+              disabled={ac.faded}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => ac.fix?.suggested ? ac.accept() : ac.undo()}
+            >
+              {ac.fix.suggested ? 'Did you mean' : (
+                <>
+                  <span className="ac-was">{ac.fix.from}</span>
+                  <Ic name="up" />
+                </>
+              )}
+              <b>{ac.fix.to}{ac.fix.suggested && '?'}</b>
+              <i>{ac.fix.suggested ? 'Use' : 'Undo'}</i>
             </button>
           )}
           {text.trim() ? (

@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.12.0'
+export const APP_VERSION = '2.12.1'
 
 interface Note {
   icon: string
@@ -31,7 +31,7 @@ const NOTES: Note[] = [
     title: 'New: Smart autocorrect',
     text: (
       <>
-        Typos fix themselves as you type, even messy ones (<b>oblysusly</b> → <b>obviously</b>). It <b>never touches</b> slang like idc or ngl, names, links, @mentions, or real words, and it won't turn your swears into ducks. Didn't want it? Hit <b>Backspace</b> or tap <b>Undo</b>, and that word stays yours for good. Turn it off in Settings.
+        Clear typos like <b>worng</b> still become <b>wrong</b>. For less certain guesses, tap <b>Use</b> or keep typing to ignore them. Tap <b>Undo</b> or press <b>Backspace</b> right after a fix to keep your spelling on this device.
       </>
     ),
     wide: true,

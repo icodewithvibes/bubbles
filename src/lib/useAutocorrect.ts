@@ -72,7 +72,8 @@ export interface Fix {
   from: string // what they typed
   to: string // what it became
   tail: string // the space or punctuation that ended the word
-  value: string // the whole text right after the fix (if it changed since, undo is off)
+  value: string // prefix through the triggering separator
+  suggested?: boolean // left as typed until explicitly accepted
 }
 
 const BOUNDARY = /^[ .,!?;:\n]$/
@@ -92,6 +93,7 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
     el.addEventListener('focus', warm)
     const sync = () => {
       on.current = autocorrectOn()
+      if (!on.current) setFix(null)
       if (document.activeElement === el) warm()
     }
     sync()
@@ -118,7 +120,7 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
   const [faded, setFaded] = useState(false)
   useEffect(() => {
     if (!fix) return
-    if (text.slice(fix.start, fix.start + fix.to.length) !== fix.to) return setFix(null)
+    if (!text.startsWith(fix.value) || (fix.suggested && text !== fix.value)) return setFix(null)
     setFaded(false)
     const t = setTimeout(() => setFaded(true), 4500)
     return () => clearTimeout(t)
@@ -140,7 +142,13 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
       if (!word || /['’]/.test(word) || protectedSpot(value, start, end) || foreignContext(value.slice(0, start), dict, learned)) return value
       if (/\S/.test(value.slice(end + 1, end + 2) || '')) return value // typing in the middle of a word
       const v = check(word, dict, { learned, sentenceStart: atSentenceStart(value, start) })
-      if (!v.to || v.to === word) return value
+      if (!v.to || v.to === word) {
+        if (v.suggestion && pos === value.length) {
+          setFix({ start, from: word, to: v.suggestion, tail, value, suggested: true })
+        }
+        return value
+      }
+      if (el.maxLength >= 0 && value.length + v.to.length - word.length > el.maxLength) return value
       const next = value.slice(0, start) + v.to + value.slice(end)
       caret.current = pos + (v.to.length - word.length)
       setFix({ start, from: word, to: v.to, tail, value: next.slice(0, caret.current) })
@@ -149,16 +157,30 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
     [],
   )
 
+  const accept = useCallback(() => {
+    const el = ta.current
+    if (!fix?.suggested || !el || !on.current || el.value !== fix.value) return
+    const next = fix.value.slice(0, fix.start) + fix.to + fix.tail
+    if (el.maxLength >= 0 && next.length > el.maxLength) return
+    caret.current = next.length
+    setText(next)
+    setFix({ ...fix, suggested: false, value: next })
+    el.focus()
+  }, [fix, setText, ta])
+
   /** Put back what they typed. `dropTail` = Backspace (also removes the space, like Gboard). */
   const undo = useCallback(
     (dropTail = false) => {
       const el = ta.current
-      if (!fix || !el) return false
+      if (!fix || fix.suggested || !el || !el.value.startsWith(fix.value)) return false
       const at = fix.start + fix.to.length
       if (el.value.slice(fix.start, at) !== fix.to) return false
       const rest = el.value.slice(at + (dropTail ? fix.tail.length : 0))
       const next = el.value.slice(0, fix.start) + fix.from + rest
-      caret.current = fix.start + fix.from.length + (dropTail ? 0 : fix.tail.length)
+      caret.current = dropTail ? fix.start + fix.from.length : Math.max(
+        fix.start + fix.from.length + fix.tail.length,
+        el.selectionStart + fix.from.length - fix.to.length,
+      )
       learn(fix.from)
       setFix(null)
       setText(next)
@@ -171,7 +193,13 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
   /** Call from onKeyDown first; returns true if the key was used to undo a fix. */
   const onKey = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (!fix) return false
+      if (!fix || e.nativeEvent.isComposing) return false
+      if (fix.suggested) {
+        if (e.key !== 'Escape') return false
+        e.preventDefault()
+        setFix(null)
+        return true
+      }
       const el = e.currentTarget
       const right = el.selectionStart === el.selectionEnd && el.value.slice(0, el.selectionStart) === fix.value
       if (!right) return false
@@ -184,5 +212,5 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
     [fix, undo],
   )
 
-  return { fix, faded, onInput, onKey, undo }
+  return { fix, faded, onInput, onKey, undo, accept }
 }

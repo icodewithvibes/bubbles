@@ -46,6 +46,17 @@ const motes = (props: { colors: string[]; drift?: 'up' | 'down' | 'still'; glyph
 const SnowFx = lazy(() => import('./components/backgrounds/snowstorm').then((m) => ({ default: () => <m.SnowStorm density={0.75} /> })))
 const xmas = () => import('./components/backgrounds/christmas')
 const ChristmasBg = lazy(() => xmas().then((m) => ({ default: m.ChristmasScene })))
+// In a conversation the framing follows the available message area, including
+// when a side panel opens or the composer grows to multiple lines.
+export function ChatScene() {
+  const show = useStore((s) => s.appTheme === 'christmas' && !s.wall)
+  return show ? (
+    <div className="xm-chat" aria-hidden>
+      <Suspense fallback={null}><ChristmasBg /></Suspense>
+    </div>
+  ) : null
+}
+
 const ChristmasFx = lazy(() => xmas().then((m) => ({ default: m.ChristmasParticles })))
 
 function sleeps() {
@@ -209,7 +220,8 @@ export function ThemeBackground() {
     if (document.documentElement.dataset.appTheme !== (id === 'default' ? undefined : id)) applyTheme(id)
   }, [id])
   const theme = THEMES.find((t) => t.id === id)
-  const Bg = theme?.Background
+  const chatting = useStore((s) => s.route.view === 'chat')
+  const Bg = id === 'christmas' && chatting ? null : theme?.Background
   const Fx = theme?.Overlay
   if (!Bg && !Fx) return null
   return (

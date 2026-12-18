@@ -103,3 +103,43 @@ test('words someone kept do not make the message look foreign', async () => {
   const { foreignContext } = await import('../src/lib/autocorrect.ts')
   assert.ok(!foreignContext('that was worng and worng ', dict, new Set(['worng'])))
 })
+
+test('undo and saved names override even explicit typo rules', () => {
+  for (const word of ['teh', 'freind', 'realy', 'oblysusly']) {
+    const v = check(word, dict, { learned: new Set([word]) })
+    assert.equal(v.to, null)
+    assert.equal(v.suggestion, undefined)
+    assert.equal(v.why, 'learned')
+  }
+})
+
+test('preserves casual spelling, names, tech terms and language switches', () => {
+  const examples = [
+    'bett waitt helloo cooll lovee sorryy reallly whatchu nuthin nothin couldve wouldve lowky yesir',
+    'chatgpt claude macbook whit yoru nad constructor jalen lebron jonny kyler',
+    'Jazmine Kaden Norah Gracie Amari Arianna',
+    'pasa tiempo podemos juego siempre haciendo hablando saludos',
+  ]
+  for (const word of examples.join(' ').split(' ')) assert.equal(check(word, dict, { sentenceStart: true }).to, null, word)
+})
+
+test('nearby key guesses are optional and ambiguous words stay untouched', () => {
+  for (const [word, expected] of [['somethibg', 'something'], ['pleasr', 'please'], ['typinh', 'typing']]) {
+    const v = check(word, dict)
+    assert.equal(v.to, null)
+    assert.equal(v.suggestion, expected)
+  }
+  const ambiguous = buildDict('player 1000\nplaner 1000', '')
+  const v = check('plaer', ambiguous)
+  assert.equal(v.to, null)
+  assert.equal(v.suggestion, undefined)
+  assert.equal(fix('messgae'), 'message')
+  assert.equal(fix('defintely'), 'definitely')
+})
+
+test('protects names in introductions, handles and hyphenated identifiers', () => {
+  for (const prefix of ['meet ', 'hey ', 'my name is ', 'call me ', 'test-', '@', 'https://']) {
+    assert.ok(protectedSpot(prefix + 'teh ', prefix.length, prefix.length + 3))
+  }
+  assert.ok(atSentenceStart('ok\n  ', 5))
+})

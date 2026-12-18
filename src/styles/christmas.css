@@ -50,49 +50,68 @@
   content: ' ❄︎'; color: #c7deff; font-size: .8em; font-weight: 400;
 }
 
-.xm-scene { position: absolute; inset: 0; overflow: hidden; background: #0a2044; }
+.xm-chat { position: absolute; inset: 72px 0 0; pointer-events: none; }
+.xm-scene {
+  position: absolute; inset: 0; overflow: hidden; container-type: size;
+  background: #0a2044 center / cover no-repeat;
+}
+/* A single, static soft extension fills space outside the uncropped picture. */
+.xm-scene::before {
+  content: ''; position: absolute; inset: -48px; background: inherit;
+  filter: blur(32px) brightness(.55);
+}
 .xm-landscape {
-  position: absolute; left: 64.3%; top: 50%;
-  width: max(100%, 177.7vh); aspect-ratio: 1672 / 941;
-  transform: translate(-64.3%, -50%);
-  background: center / cover no-repeat;
+  position: absolute; width: min(100%, calc(100cqh * 1672 / 941)); aspect-ratio: 1672 / 941;
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: inherit; background-size: 100% 100%; container-type: inline-size;
 }
-/* Keep the tree in the open strip between incoming and outgoing messages. */
-@media (max-aspect-ratio: 3/2) {
-  .xm-landscape { left: min(73%, 50% + 196px); }
+@container (aspect-ratio < 1672/941) {
+  .xm-landscape {
+    top: 65%; transform: translate(-50%, -65%);
+    mask-image: linear-gradient(transparent, black 6% 94%, transparent);
+  }
 }
-@media (max-width: 760px) and (orientation: portrait) {
-  .xm-landscape { left: 50%; }
+@container (aspect-ratio > 1672/941) {
+  .xm-landscape { mask-image: linear-gradient(90deg, transparent, black 4% 96%, transparent); }
 }
-@media (min-aspect-ratio: 19/10) {
-  .xm-landscape { top: 0; transform: translateX(-64.3%); }
+.xm-chat::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #020b2552, #020b2517 40% 65%, #020b2540);
 }
 .xm-landscape i {
-  position: absolute; width: 24px; height: 24px; margin: -12px;
+  position: absolute; width: 2.1cqw; height: 2.1cqw; margin: -1.05cqw;
   background: radial-gradient(circle, #fff 0 3%, #ffeac8 5%, #ffb64e80 16%, transparent 67%);
   animation: xm-glint ease-in-out infinite;
 }
-.xm-landscape i:first-child { width: 86px; height: 86px; margin: -43px; }
+.xm-landscape i:first-child { width: 6.5cqw; height: 6.5cqw; margin: -3.25cqw; }
 @keyframes xm-glint {
   0%, 52%, 100% { opacity: .08; transform: scale(.7); }
   25% { opacity: .95; transform: scale(1.15); }
   75% { opacity: .44; transform: scale(.95); }
 }
-.xm-sleigh { position: absolute; top: 17%; left: 0; width: clamp(165px, 18vw, 300px); animation: xm-fly 54s linear infinite; }
+.xm-moonlight {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 43% 12%, #fffdf2 0 2.1cqh, #e1edff 2.25cqh, #c8dfff55 2.45cqh, transparent 8cqh),
+    radial-gradient(ellipse 39% 16% at 43% 12%, #96c5ff69, transparent);
+}
+.xm-sleigh { position: absolute; top: 9%; left: 0; width: clamp(158px, 26cqw, 300px); animation: xm-fly 54s linear infinite; }
 .xm-sleigh-bob { width: 100% !important; height: auto !important; aspect-ratio: 460 / 60; display: block; animation: xm-sleigh-bob 2.4s ease-in-out infinite; }
 @keyframes xm-fly {
-  0% { transform: translate(-105%, 6vh) rotate(-5deg); }
-  34%, 100% { transform: translate(105vw, -5vh) rotate(-2deg); }
+  0% { transform: translate(-105%, 4cqh) rotate(-5deg); }
+  34%, 100% { transform: translate(105cqw, -3cqh) rotate(-2deg); }
 }
-@keyframes xm-sleigh-bob { 50% { transform: translateY(8px) rotate(1.5deg); } }
-.xm-sil { fill: #08132b; stroke: #08132b; }
+@keyframes xm-sleigh-bob { 50% { transform: translateY(3px) rotate(.6deg); } }
+.xm-sil { fill: #02091a; stroke: #02091a; }
 .xm-sil path, .xm-sil ellipse, .xm-sil circle { stroke-width: 0; }
-.xm-rein, .xm-antler, .xm-legs-a path, .xm-legs-b path, .xm-runner { fill: none; stroke: #08132b; stroke-width: 2.2 !important; stroke-linecap: round; }
+.xm-rein, .xm-antler, .xm-legs-a path, .xm-legs-b path, .xm-runner { fill: none; stroke: #02091a; stroke-width: 2.2 !important; stroke-linecap: round; }
 .xm-rein { stroke-width: 1 !important; opacity: 0.8; }
-.xm-legs-a { animation: xm-gallop 0.5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: top; }
-.xm-legs-b { animation: xm-gallop 0.5s ease-in-out infinite alternate-reverse; transform-box: fill-box; transform-origin: top; }
-@keyframes xm-gallop { from { transform: rotate(-18deg); } to { transform: rotate(18deg); } }
-.xm-deer:nth-child(odd) { animation: xm-deer 0.5s ease-in-out infinite alternate; }
+.xm-legs-a { animation: xm-gallop .68s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: top; }
+.xm-legs-b { animation: xm-gallop .68s ease-in-out infinite alternate-reverse; transform-box: fill-box; transform-origin: top; }
+@keyframes xm-gallop { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+/* Position stays on the outer SVG group. Animate only its contents so the
+   keyframes cannot replace the translate that spaces out the team. */
+.xm-stride { animation: xm-deer .68s ease-in-out infinite alternate; }
 @keyframes xm-deer { to { transform: translateY(-2px); } }
 .xm-nose { fill: #ff2a2a !important; animation: xm-nose 1s ease-in-out infinite alternate; }
 @keyframes xm-nose { from { opacity: 0.7; } to { opacity: 1; } }
@@ -121,3 +140,82 @@
 .forced-flakes { position: absolute; inset: 0; pointer-events: none; }
 .forced-flakes span { position: absolute; top: -20px; color: #fff; opacity: .7; font-size: 14px; animation: forced-snow linear infinite; }
 @keyframes forced-snow { to { transform: translateY(440px) rotate(200deg); } }
+
+/* Lantern side of the village. The artwork loads only when this theme matches. */
+:root[data-app-theme="christmas"] {
+  --frost: linear-gradient(160deg, #344967ea, #172a46ef);
+  --rim: inset 0 1px 0 #ffffff45, inset 0 0 0 1px #cce3ff21, 0 2px 6px #0003;
+}
+:root[data-app-theme="christmas"] .sidebar {
+  background:
+    linear-gradient(180deg, #02091835, #04112318 12%, #0411234a 50%, #06112563 73%, #06112505 90%),
+    url('../components/backgrounds/lantern.webp') center / 100% 100% no-repeat, #071932;
+  border-right: 1px solid #e4edff2b;
+}
+:root[data-app-theme="christmas"] .sb-head {
+  padding-top: 28px;
+  background: linear-gradient(90deg, #02091685, transparent 82%);
+  text-shadow: 0 2px 5px #02091b, 0 0 16px #021127;
+}
+:root[data-app-theme="christmas"] .sb-search input {
+  background: #07172ddb !important;
+  box-shadow: inset 0 0 0 1px #d6e6ff36, 0 2px 8px #03091730;
+  color: white;
+}
+:root[data-app-theme="christmas"] .sb-search input:focus { box-shadow: inset 0 0 0 1px #afd2ff; }
+:root[data-app-theme="christmas"] .sb-search input::placeholder { color: #c3d2e7; }
+:root[data-app-theme="christmas"] .chat-row:not(.active) {
+  background: linear-gradient(90deg, #04122948, #041229a6 50%, #04122980);
+  text-shadow: 0 1px 4px #020817;
+}
+:root[data-app-theme="christmas"] .chat-row { margin-bottom: 2px; }
+:root[data-app-theme="christmas"] .chat-row:not(.active) .cr-time { color: #ccdbf0; }
+:root[data-app-theme="christmas"] .chat-row:not(.active):hover { background: #1e3454da; }
+:root[data-app-theme="christmas"] .user-panel { background: #071326eb; }
+:root[data-app-theme="christmas"] .rail {
+  background: radial-gradient(ellipse 140% 130px at 50% 0, #58233977, transparent), linear-gradient(#101e35,#050d1b);
+  border-right: 1px solid #c3dbff1c;
+}
+:root[data-app-theme="christmas"] .rail-logo stop:first-child { stop-color: #fa6173; }
+:root[data-app-theme="christmas"] .rail-logo stop:last-child { stop-color: #a80829; }
+:root[data-app-theme="christmas"] .rail-logo::after {
+  content: ''; position: absolute; pointer-events: none;
+  top: -10px; right: -9px; width: 34px; height: 26px; transform: rotate(21deg);
+  background: url('./santa-hat.svg') center / contain no-repeat;
+}
+:root[data-app-theme="christmas"] .rail-pill { background: #ffced1; }
+:root[data-app-theme="christmas"] .fr-head { background: #08172bea; }
+:root[data-app-theme="christmas"] :is(.fr-tab, .nav-row) { border-radius: 12px; }
+:root[data-app-theme="christmas"] :is(.fr-row, .an-card, .fr-empty) { background: #07172d99; border-radius: 16px; }
+:root[data-app-theme="christmas"] .fr-row { margin-block: 3px; }
+:root[data-app-theme="christmas"] :is(.fr-row, .an-card):hover { background: #213755db; }
+:root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .ch-actions .icon-btn, .user-panel .icon-btn:not(.dnd-on), .fr-tab.active, .nav-row) {
+  background: var(--frost);
+  box-shadow: var(--rim);
+  color: #edf5ff;
+}
+:root[data-app-theme="christmas"] :is(.btn-primary, .fr-tab.add, .sb-head .icon-btn, .nav-row.active, .ch-actions .icon-btn.on, .send-btn, .comp-plus:first-child) {
+  background: var(--cranberry);
+  color: white;
+  box-shadow: inset 0 1px 1px #ffffff66, inset 0 0 0 1px #ffabc32e, 0 2px 8px #72082b44;
+}
+:root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .ch-actions .icon-btn, .sb-head .icon-btn, .user-panel .icon-btn, .nav-row, .fr-tab) {
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+:root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .ch-actions .icon-btn, .sb-head .icon-btn, .user-panel .icon-btn, .nav-row, .fr-tab):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.16);
+  box-shadow: var(--rim), 0 0 10px #ffdda235;
+}
+:root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .icon-btn, .nav-row, .fr-tab):active { transform: scale(.96); }
+:root[data-app-theme="christmas"] :is(.link, .ac-chip i, .fr-tab.add.active) { color: #ff94a8; }
+:root[data-app-theme="christmas"] .fr-tab.add.active { color: white; }
+:root[data-app-theme="christmas"] :is(.btn, .icon-btn, .comp-plus, .rail-item, .nav-row, .fr-tab):focus-visible {
+  outline: 2px solid #fff3df; outline-offset: 2px;
+}
+@media (max-height: 560px) {
+  :root[data-app-theme="christmas"] .sb-head { padding-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-app-theme="christmas"] :is(.comp-plus, .rail-add, .round-btn, .icon-btn, .nav-row, .fr-tab) { transform: none !important; }
+}

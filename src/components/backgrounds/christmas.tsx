@@ -4,16 +4,18 @@ import { SnowStorm } from './snowstorm'
 function Reindeer({ x, lead }: { x: number; lead?: boolean }) {
   return (
     <g transform={`translate(${x} 0)`} className="xm-deer">
-      <ellipse cx="0" cy="30" rx="13" ry="6" />
-      <path d="M10 27 Q15 18 18 14 L22 14 Q24 17 21 19 L16 22 Z" />
-      <path d="M17 14 l-2 -8 M17 10 l-4 -2 M19 14 l3 -8 M20.5 10 l4 -2" className="xm-antler" />
-      <g className="xm-legs-a">
-        <path d="M8 34 l4 9 M-8 34 l-6 8" />
+      <g className="xm-stride" style={{ animationDelay: `${-x * 0.004}s` }}>
+        <ellipse cx="0" cy="30" rx="13" ry="6" />
+        <path d="M10 27 Q15 18 18 14 L22 14 Q24 17 21 19 L16 22 Z" />
+        <path d="M17 14 l-2 -8 M17 10 l-4 -2 M19 14 l3 -8 M20.5 10 l4 -2" className="xm-antler" />
+        <g className="xm-legs-a">
+          <path d="M8 34 l4 9 M-8 34 l-6 8" />
+        </g>
+        <g className="xm-legs-b">
+          <path d="M5 34 l-3 9 M-5 34 l3 9" />
+        </g>
+        {lead && <circle className="xm-nose" cx="23" cy="16" r="2.4" />}
       </g>
-      <g className="xm-legs-b">
-        <path d="M5 34 l-3 9 M-5 34 l3 9" />
-      </g>
-      {lead && <circle className="xm-nose" cx="23" cy="16" r="2.4" />}
     </g>
   )
 }
@@ -44,7 +46,7 @@ function Sleigh() {
 }
 
 // Anchor the glow to actual lights in the artwork. The scene and the lights
-// share one aspect ratio, including when the sides are cropped on a phone.
+// share one aspect ratio, including when the chat panel resizes.
 const lights = [
   [1075, 193], [1073, 286], [1114, 321], [1039, 356], [1090, 397],
   [1003, 426], [1146, 454], [1049, 478], [1192, 522], [976, 557],
@@ -54,8 +56,8 @@ const lights = [
 
 export function ChristmasScene() {
   return (
-    <div className="xm-scene">
-      <div className="xm-landscape" style={{ backgroundImage: `url("${village}")` }}>
+    <div className="xm-scene" style={{ backgroundImage: `url("${village}")` }}>
+      <div className="xm-landscape">
         {lights.map(([x, y], i) => (
           <i key={x} style={{
             left: `${x / 1672 * 100}%`, top: `${y / 941 * 100}%`,
@@ -63,6 +65,7 @@ export function ChristmasScene() {
           }} />
         ))}
       </div>
+      <div className="xm-moonlight" />
       <Sleigh />
       <SnowStorm density={0.66} crystals={false} fps={60} />
     </div>
