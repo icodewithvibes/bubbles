@@ -36,6 +36,11 @@ It only exists on the dev server. `vite.config.ts` swaps `firebase/firestore` an
 | `__agent.messageMenu(-1)` | Opens the right-click menu for a message and returns its items |
 | `__agent.closePopups()` | Closes popovers, dialogs, the details drawer, search, reply and edit |
 | `__agent.map()` / `await __agent.save('name')` | Snapshot of the screen. `save` writes it to `<temp>/bubbles-agent/name.json` |
+| `__agent.slowStorage(3000, n)` | For the next `n` loads, the saved sign-in opens 3 s late, like a slow Chromebook disk. `slowStorage(0)` turns it off |
+| `__agent.offlineLookup(true)` | On the next loads, your profile lookup at startup fails the way it does offline |
+| `__agent.screens()` | The screens each recent load showed, with times (`boot`, `sign-in`, `finish-setup`, `app`). `screens(true)` clears it |
+
+Use `slowStorage`, `offlineLookup` and `screens` to test that slow or offline startups never land on the sign-in or Finish setting up screen (see `src/lib/authRestore.ts`).
 
 It's loaded from `src/main.tsx` only when `import.meta.env.DEV`, like `self.__callTest` in `src/kit/call.js`.
 

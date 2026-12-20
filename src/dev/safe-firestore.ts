@@ -59,3 +59,13 @@ export const runTransaction = ((db: real.Firestore, fn: (tx: real.Transaction) =
   }
   return fn(tx as unknown as real.Transaction)
 }) as typeof real.runTransaction
+
+// __agent.offlineLookup(): the next profile lookups fail the way they do offline or right after a
+// Chromebook wakes up ("client is offline"), to test that this never looks like a missing account.
+export const getDoc = ((ref: real.DocumentReference) => {
+  if (sessionStorage.getItem('bubbles.agentOfflineLookup') === '1' && /^users\/[^/]+$/.test(ref.path)) {
+    console.info(`[agent] simulated offline lookup of ${ref.path}`)
+    return Promise.reject(Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable', name: 'FirebaseError' }))
+  }
+  return real.getDoc(ref)
+}) as typeof real.getDoc

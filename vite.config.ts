@@ -22,6 +22,43 @@ const agentSafe = (): Plugin => ({
   name: 'bubbles-agent-safe',
   apply: 'serve',
   enforce: 'pre',
+  // Dev server only: __agent.slowStorage(ms) makes the sign-in database open `ms` late on the next
+  // loads, like a slow Chromebook disk at startup. Runs before the app so Firebase sees it too.
+  transformIndexHtml() {
+    const code = `(() => {
+  // Log each screen this load shows (boot, sign-in, finish-setup, app) for __agent.screens().
+  const t0 = performance.now()
+  const loads = JSON.parse(sessionStorage.getItem('bubbles.agentScreens') || '[]').slice(-5)
+  const log = []
+  loads.push(log)
+  let last = ''
+  const seen = () => {
+    const now = document.getElementById('auth') ? 'sign-in' : document.getElementById('onboard') ? 'finish-setup' : document.querySelector('[data-agent=main]') ? 'app' : document.getElementById('boot') ? 'boot' : ''
+    if (now && now !== last) { last = now; log.push(now + '@' + Math.round(performance.now() - t0) + 'ms'); sessionStorage.setItem('bubbles.agentScreens', JSON.stringify(loads)) }
+  }
+  new MutationObserver(seen).observe(document.documentElement, { childList: true, subtree: true })
+  const ms = Number(sessionStorage.getItem('bubbles.agentSlowIdb') || 0)
+  if (!ms) return
+  // Slow for this many loads, then warm again (a real disk is fast once the database is open).
+  const left = Number(sessionStorage.getItem('bubbles.agentSlowIdbLoads') || 1) - 1
+  if (left > 0) sessionStorage.setItem('bubbles.agentSlowIdbLoads', String(left))
+  else (sessionStorage.removeItem('bubbles.agentSlowIdb'), sessionStorage.removeItem('bubbles.agentSlowIdbLoads'))
+  const open = IDBFactory.prototype.open
+  IDBFactory.prototype.open = function (name, version) {
+    if (name !== 'firebaseLocalStorageDb') return open.apply(this, arguments)
+    const fake = new EventTarget()
+    let real = null
+    for (const k of ['result', 'error', 'transaction', 'readyState']) Object.defineProperty(fake, k, { get: () => (real ? real[k] : k === 'readyState' ? 'pending' : null) })
+    setTimeout(() => {
+      real = version === undefined ? open.call(indexedDB, name) : open.call(indexedDB, name, version)
+      for (const t of ['upgradeneeded', 'success', 'error', 'blocked']) real.addEventListener(t, () => { const e = new Event(t); fake['on' + t]?.(e); fake.dispatchEvent(e) })
+    }, ms)
+    console.warn('[agent] sign-in storage opens ' + ms + ' ms late (slowStorage)')
+    return fake
+  }
+})()`
+    return [{ tag: 'script', children: code, injectTo: 'head-prepend' }]
+  },
   resolveId(id, importer) {
     if (importer && importer.replace(/\\/g, '/').includes('/src/dev/safe-')) return null
     if (id === 'firebase/firestore') return path.resolve(__dirname, 'src/dev/safe-firestore.ts')

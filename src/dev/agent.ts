@@ -283,6 +283,25 @@ function messageMenu(index = -1) {
   return actions(document.querySelector('[data-agent="popover"]') ?? document).map((a) => a.name)
 }
 
+/** Make the sign-in database open late on the next loads (0 turns it off), like a slow disk. */
+function slowStorage(ms = 3000, loads = 1) {
+  if (ms > 0) {
+    sessionStorage.setItem('bubbles.agentSlowIdb', String(ms))
+    sessionStorage.setItem('bubbles.agentSlowIdbLoads', String(loads))
+  } else {
+    sessionStorage.removeItem('bubbles.agentSlowIdb')
+    sessionStorage.removeItem('bubbles.agentSlowIdbLoads')
+  }
+  return ms > 0 ? `Sign-in storage will open ${ms} ms late for the next ${loads} load(s).` : 'Sign-in storage back to normal after the next reload.'
+}
+
+/** Make your profile lookup at startup fail as if offline, on the next loads (false turns it off). */
+function offlineLookup(on = true) {
+  if (on) sessionStorage.setItem('bubbles.agentOfflineLookup', '1')
+  else sessionStorage.removeItem('bubbles.agentOfflineLookup')
+  return on ? 'Profile lookups will fail as if offline after the next reload.' : 'Profile lookups back to normal after the next reload.'
+}
+
 function closePopups() {
   const before = overlays()
   if (usePop.getState().node) closePopover()
@@ -313,7 +332,10 @@ const HELP = `__agent (dev only)
   closePopups()         Close popovers, dialogs, the details drawer, search, reply and edit.
   map()                 screen() + actions() in one object.
   save(name, data?)     Write data (default map()) to <temp>/bubbles-agent/<name>.json via the dev server.
-  blocked()             Writes that safe mode stopped.`
+  blocked()             Writes that safe mode stopped.
+  slowStorage(ms, n=1)  Open the sign-in database ms late for the next n loads (0 = off), like a slow disk.
+  offlineLookup(on)     Make the startup profile lookup fail as if offline on the next loads.
+  screens(clear?)       Screens the last loads showed, one list per load, with times. screens(true) clears.`
 
-g.__agent = { help: () => HELP, safe, screen, actions, chats, open, click, type, messageMenu, closePopups, map, save, blocked: () => g.__agentBlocked ?? [] }
+g.__agent = { help: () => HELP, safe, screen, actions, chats, open, click, type, messageMenu, closePopups, slowStorage, offlineLookup, screens: (clear = false) => (clear ? (sessionStorage.removeItem('bubbles.agentScreens'), []) : (JSON.parse(sessionStorage.getItem('bubbles.agentScreens') || '[]') as string[][])), map, save, blocked: () => g.__agentBlocked ?? [] }
 console.info('[bubbles] __agent ready (dev only). __agent.help() for the list.' + (g.__agentSafe ? ' Safe mode is ON.' : ''))

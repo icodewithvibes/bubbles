@@ -56,6 +56,7 @@ import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
 import { get, initialState, set, toast } from '@/store'
 import { updateMessages } from '@/lib/messageChanges'
 import { flushDrafts } from '@/lib/local'
+import { restoreSlowSignIn, signInRestored } from '@/lib/authRestore'
 
 const userRef = (uid: string) => doc(db, 'users', uid)
 const chatRef = (id: string) => doc(db, 'chats', id)
@@ -74,6 +75,7 @@ const live = {
   sessionStart: Date.now(),
   lastNotified: {} as Record<string, number>,
   pendingSignupName: null as string | null,
+  signingOut: false, // a sign-out the person asked for (never second-guessed)
   started: false,
   typingSentAt: 0,
   marking: null as string | null,
@@ -169,6 +171,7 @@ export async function doSignOut() {
   if (uid) await updateDoc(userRef(uid), { state: 'offline' }).catch(() => {})
   if (uid) await N.disablePush(uid)
   location.hash = ''
+  live.signingOut = true
   await signOut(auth)
 }
 
@@ -180,21 +183,30 @@ export async function changePassword(cur: string, next: string) {
   await updatePassword(u, next)
 }
 
+let authEvent = 0
 async function onAuth(u: User | null) {
+  const seq = ++authEvent
   teardown()
   if (!u) {
+    // At startup, Firebase also says "signed out" when it was just too slow to read the saved
+    // sign-in (slow disk, a Chromebook waking up). Stay on the boot screen and check first.
+    if ((await restoreSlowSignIn(auth.config.apiKey, auth.name, live.signingOut)) || seq !== authEvent) return
     set({ uid: null, screen: 'auth' })
     return
   }
+  live.signingOut = false
+  signInRestored()
   set({ uid: u.uid, screen: 'boot' })
-  let exists = false
+  // null = couldn't look (offline, or just woke up). That's not a missing profile, so it must
+  // never lead to "Finish setting up": the live profile listener opens the app once it loads.
+  let exists: boolean | null = null
   try {
     exists = (await getDoc(userRef(u.uid))).exists()
   } catch (e) {
     console.warn(e)
     if (isCacheFailure(e)) return void recoverCache()
   }
-  if (exists) return startApp()
+  if (exists || (exists === null && !live.pendingSignupName)) return startApp()
   if (live.pendingSignupName) {
     try {
       await createProfile(u, live.pendingSignupName)
@@ -893,6 +905,7 @@ function reloadWhenIdle() {
     (el) => el.offsetParent && el.type !== 'checkbox' && el.type !== 'file' && el.value.trim() && !el.closest('.composer'),
   )
   const busy =
+    get().screen === 'boot' || // still signing in and opening storage: don't interrupt it
     inCall() || !!get().editing || document.querySelector('.rec-bar, .camera-modal, .upload-row') ||
     (!hidden && (typingElsewhere || get().modal || document.querySelector('.popover, .fx-picker')))
   if (busy) return
