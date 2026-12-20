@@ -47,7 +47,7 @@ export function Rail() {
   const item = (c: Chat) => {
     const unread = isUnread(c)
     return (
-      <a key={c.id} className={`rail-item ${activeId === c.id ? 'active' : ''} ${unread ? 'unread' : ''}`} href={`#/chat/${c.id}`} data-tip={chatTitle(c)}>
+      <a key={c.id} className={`rail-item ${activeId === c.id ? 'active' : ''} ${unread ? 'unread' : ''}`} href={`#/chat/${c.id}`} data-tip={chatTitle(c)} aria-label={chatTitle(c)} data-agent="rail-chat">
         <span className="rail-pill" />
         <ChatAvatar c={c} size={48} withPresence={false} />
         {unread && c.type === 'dm' && <span className="rail-badge">1</span>}
@@ -55,8 +55,8 @@ export function Rail() {
     )
   }
   return (
-    <nav id="rail" className="rail" aria-label="Servers">
-      <a className={`rail-item rail-home ${home ? 'active' : ''}`} href="#/friends" data-tip="Direct Messages">
+    <nav id="rail" className="rail" aria-label="Servers" data-agent="rail">
+      <a className={`rail-item rail-home ${home ? 'active' : ''}`} href="#/friends" data-tip="Direct Messages" aria-label="Direct Messages" data-agent="rail-home">
         <span className="rail-pill" />
         <span className="rail-logo">
           <Logo />
@@ -66,7 +66,7 @@ export function Rail() {
       {unreadDms.map(item)}
       <span className="rail-sep" />
       {groups.map(item)}
-      <button className="rail-item rail-add" data-tip="Create a Group" onClick={() => openCompose(true)}>
+      <button className="rail-item rail-add" data-tip="Create a Group" aria-label="Create a Group" data-agent="new-group" onClick={() => openCompose(true)}>
         <ActionIcon name="plus" />
       </button>
     </nav>
@@ -87,6 +87,10 @@ const ChatRow = memo(function ChatRow({ c, active, title, preview, muted }: {
     <a
       {...peek.bind}
       className={`chat-row ${active ? 'active' : ''} ${isUnread(c) ? 'unread' : ''}`}
+      data-agent="chat-row"
+      data-chat-name={chatTitle(c)}
+      aria-label={`${chatTitle(c)}${isUnread(c) ? ", unread" : ""}`}
+      aria-current={active ? 'page' : undefined}
       href={`#/chat/${c.id}`}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -163,8 +167,8 @@ function ChatList() {
   if (q) chats = chats.filter((c) => chatTitle(c).toLowerCase().includes(q) || (c.lastMessage?.text ?? '').toLowerCase().includes(q))
   const friendsActive = route.view === 'friends' || route.view === 'home'
   return (
-    <div id="chatList" className="chat-list">
-      <a className={`nav-row ${friendsActive ? 'active' : ''}`} href="#/friends">
+    <div id="chatList" className="chat-list" data-agent="chat-list">
+      <a className={`nav-row ${friendsActive ? 'active' : ''}`} href="#/friends" data-agent="nav-friends" aria-label="Friends">
         <ActionIcon name="users" />
         <span>Friends</span>
         {pending > 0 && <span className="pill-badge">{pending}</span>}
@@ -251,17 +255,17 @@ function UserPanel() {
   if (!me || !uid) return null
   return (
     <div id="userPanel" className="user-panel">
-      <button className="up-me" title="Set status" onClick={(e) => openStatusMenu(e.currentTarget)}>
+      <button className="up-me" title="Set status" data-agent="status" onClick={(e) => openStatusMenu(e.currentTarget)}>
         <Avatar u={me} size={34} presence={presenceOf(uid)} />
         <span className="up-text">
           <b>{me.displayName}</b>
           <small>{dnd ? presenceText(uid) : `@${me.username}`}</small>
         </span>
       </button>
-      <button className={`icon-btn ${dnd ? 'dnd-on' : ''}`} title={dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb'} onClick={(e) => openDndMenu(e.currentTarget)}>
+      <button className={`icon-btn ${dnd ? 'dnd-on' : ''}`} data-agent="dnd" title={dnd ? 'Turn off Do Not Disturb' : 'Do Not Disturb'} onClick={(e) => openDndMenu(e.currentTarget)}>
         <ActionIcon name="moon"><Moon /></ActionIcon>
       </button>
-      <button className="icon-btn" title="Settings" onClick={openSettings}>
+      <button className="icon-btn" title="Settings" data-agent="settings" onClick={openSettings}>
         <ActionIcon name="settings" />
       </button>
     </div>
@@ -314,10 +318,10 @@ function NotifBanner() {
 export function Sidebar() {
   const search = useStore((s) => s.search)
   return (
-    <aside id="sidebar" className="sidebar">
+    <aside id="sidebar" className="sidebar" aria-label="Conversations" data-agent="sidebar">
       <header className="sb-head">
         <h1>Messages</h1>
-        <button className="icon-btn" title="New message" onClick={() => openCompose(false)}>
+        <button className="icon-btn" title="New message" data-agent="new-message" onClick={() => openCompose(false)}>
           <ActionIcon name="compose" />
         </button>
       </header>
@@ -325,7 +329,7 @@ export function Sidebar() {
         <span className="sb-search-ic">
           <Ic name="search" />
         </span>
-        <input id="search" type="search" placeholder="Search" autoComplete="off" value={search} onChange={(e) => set({ search: e.target.value })} />
+        <input id="search" type="search" placeholder="Search" aria-label="Search conversations" data-agent="chat-search" autoComplete="off" value={search} onChange={(e) => set({ search: e.target.value })} />
       </div>
       <NotifBanner />
       <ChatList />

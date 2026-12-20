@@ -961,6 +961,7 @@ function showRing() {
   el.className = 'ring-screen';
   el.setAttribute('role', 'alertdialog');
   el.setAttribute('aria-label', `Incoming video call from ${u.displayName || 'a friend'}`);
+  el.dataset.agent = 'incoming-call';
   el.innerHTML = `
     <div class="call-peer">${avatar(u, 120)}</div>
     <video class="ring-cam" autoplay playsinline muted hidden></video>
@@ -1028,6 +1029,7 @@ function renderCall() {
     el.className = 'call';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Video call');
+    el.dataset.agent = 'call';
     el.innerHTML = `
       ${cameraFrame('callRemote', 'call-remote')}
       <div class="call-stage" id="callStage" hidden>

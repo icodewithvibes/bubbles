@@ -214,6 +214,7 @@ export function BeatsButton({ c }: { c: Chat }) {
   return (
     <button
       className={`icon-btn hb-btn ${waiting ? 'has' : ''}`}
+      data-agent="heartbeat"
       title="Send a heartbeat"
       aria-label="Send a heartbeat"
       data-keep-pop

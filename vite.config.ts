@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -14,10 +16,42 @@ const versionFile = (): Plugin => ({
   },
 })
 
+// Dev server only: swap Firestore/Storage for thin wrappers whose writes turn into no-ops while
+// agent safe mode is on (see src/dev/agent.ts). Builds never include this.
+const agentSafe = (): Plugin => ({
+  name: 'bubbles-agent-safe',
+  apply: 'serve',
+  enforce: 'pre',
+  resolveId(id, importer) {
+    if (importer && importer.replace(/\\/g, '/').includes('/src/dev/safe-')) return null
+    if (id === 'firebase/firestore') return path.resolve(__dirname, 'src/dev/safe-firestore.ts')
+    if (id === 'firebase/storage') return path.resolve(__dirname, 'src/dev/safe-storage.ts')
+    return null
+  },
+  // __agent.save(): POST JSON here and it lands in <temp>/bubbles-agent/<name>.json (never the repo).
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!req.url?.includes('/__agent/save')) return next()
+      if (req.method !== 'POST') return void ((res.statusCode = 405), res.end())
+      const name = (new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? 'map').replace(/[^\w.-]/g, '_').slice(0, 60)
+      let body = ''
+      req.on('data', (d: Buffer) => (body += d))
+      req.on('end', () => {
+        const dir = path.join(tmpdir(), 'bubbles-agent')
+        mkdirSync(dir, { recursive: true })
+        const file = path.join(dir, name.endsWith('.json') ? name : `${name}.json`)
+        writeFileSync(file, body)
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ file }))
+      })
+    })
+  },
+})
+
 // Served from https://icodewithvibes.github.io/bubbles/, so every asset lives under /bubbles/.
 export default defineConfig({
   base: '/bubbles/',
-  plugins: [react(), tailwindcss(), versionFile()],
+  plugins: [agentSafe(), react(), tailwindcss(), versionFile()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   build: {

@@ -1088,3 +1088,7 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
   .call .call-btn { width: 36px; height: 36px; }
   .call[data-corner^="b"] .call-local { bottom: 72px; }
 }
+
+/* Keyboard focus ring (only shows for keyboard / agent focus, never on mouse clicks). */
+:where(button, a[href], input, textarea, select, [role="button"], [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(.comp-field textarea, .sb-search input, .gif-search, .stk-search):focus-visible { outline: none; }

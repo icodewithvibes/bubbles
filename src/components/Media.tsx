@@ -533,7 +533,7 @@ export function MicButton({ c }: { c: Chat }) {
 
   if (!rec)
     return (
-      <button className="mic-btn" title="Record a voice message" onClick={() => void start()}>
+      <button className="mic-btn" title="Record a voice message" data-agent="voice-message" onClick={() => void start()}>
         <ActionIcon name="mic" />
       </button>
     )
@@ -821,7 +821,7 @@ function CameraModal({ c }: { c: Chat }) {
 
 export function CameraButton({ c }: { c: Chat }) {
   return (
-    <button className="comp-plus comp-camera" title="Camera" onClick={() => openModal(<CameraModal c={c} />)}>
+    <button className="comp-plus comp-camera" title="Camera" data-agent="camera" onClick={() => openModal(<CameraModal c={c} />)}>
       <ActionIcon name="camera" />
     </button>
   )

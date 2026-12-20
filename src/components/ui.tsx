@@ -91,6 +91,8 @@ export function openMenu(items: (MenuItem | '-' | false | null | undefined)[], a
           <button
             key={(it as MenuItem).id}
             className={`menu-item ${(it as MenuItem).danger ? 'danger' : ''}`}
+            role="menuitem"
+            data-agent={`menu-item:${(it as MenuItem).id}`}
             onClick={() => {
               closePopover()
               ;(it as MenuItem).run()
@@ -106,6 +108,20 @@ export function openMenu(items: (MenuItem | '-' | false | null | undefined)[], a
     { cls: `menu ${opts.cls ?? ''}`, place: opts.place, at: opts.at },
   )
 }
+
+// Names for each kind of popover, so people using screen readers (and AI agents) know what opened.
+const POP_NAMES: Record<string, string> = {
+  'emoji-pop': 'Emoji picker',
+  'gif-pop': 'GIF picker',
+  'sticker-pop': 'Sticker picker',
+  'tapback-picker': 'React',
+  'status-menu': 'Status',
+  'dnd-menu': 'Do Not Disturb',
+  'hb-pop': 'Heartbeats',
+  'profile-card': 'Profile',
+  menu: 'Menu',
+}
+const popKind = (cls: string) => cls.split(/\s+/).filter((c) => c && c !== 'menu')[0] ?? (cls.includes('menu') ? 'menu' : 'popover')
 
 export function PopoverHost() {
   const { node, anchor, at, place, cls } = usePop()
@@ -159,9 +175,18 @@ export function PopoverHost() {
   }, [node])
 
   if (!node) return null
+  const kind = popKind(cls)
   return createPortal(
     <div id="menuRoot">
-      <div ref={ref} className={`popover ${cls}`} style={pos ?? { visibility: 'hidden', left: 0, top: 0 }}>
+      <div
+        ref={ref}
+        className={`popover ${cls}`}
+        role={/\bmenu\b/.test(cls) ? 'menu' : 'dialog'}
+        aria-label={POP_NAMES[kind] ?? 'Menu'}
+        data-agent="popover"
+        data-agent-kind={kind}
+        style={pos ?? { visibility: 'hidden', left: 0, top: 0 }}
+      >
         {node}
       </div>
     </div>,
@@ -182,20 +207,27 @@ export function ModalHost() {
   }, [modal])
   if (!modal) return null
   return createPortal(
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && closeModal()}>
+    <div className="modal-back" data-agent="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeModal()}>
       {modal}
     </div>,
     document.body,
   )
 }
 
-export function Modal({ cls = '', title, children, foot }: { cls?: string; title?: ReactNode; children: ReactNode; foot?: ReactNode }) {
+export function Modal({ cls = '', title, label, children, foot }: { cls?: string; title?: ReactNode; label?: string; children: ReactNode; foot?: ReactNode }) {
   return (
-    <div className={`modal ${cls}`} role="dialog" aria-modal="true">
+    <div
+      className={`modal ${cls}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label ?? (typeof title === 'string' ? title : undefined)}
+      data-agent="modal"
+      data-agent-kind={cls.split(/\s+/).find((c) => c && c !== 'small') || 'modal'}
+    >
       {title !== undefined && (
         <header className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-btn sm" onClick={closeModal}>
+          <button className="icon-btn sm" aria-label="Close" data-agent="modal-close" onClick={closeModal}>
             <Ic name="x" />
           </button>
         </header>

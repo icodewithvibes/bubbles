@@ -312,7 +312,7 @@ export function openLightbox(src: string) {
   openModal(
     <div className="modal lightbox" role="dialog" aria-modal="true">
       <img src={src} alt="Photo" />
-      <button className="icon-btn lb-close" onClick={closeModal}>
+      <button className="icon-btn lb-close" aria-label="Close" data-agent="modal-close" onClick={closeModal}>
         <Ic name="x" />
       </button>
     </div>,

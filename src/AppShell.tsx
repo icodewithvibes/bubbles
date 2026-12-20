@@ -13,7 +13,7 @@ import { useStore } from '@/store'
 
 function Main() {
   const route = useStore((s) => s.route)
-  return <main className="main">{route.view === 'chat' ? <ChatView key={route.id} id={route.id} /> : <FriendsView />}</main>
+  return <main className="main" data-agent="main">{route.view === 'chat' ? <ChatView key={route.id} id={route.id} /> : <FriendsView />}</main>
 }
 
 export default function AppShell() {

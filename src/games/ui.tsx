@@ -325,6 +325,7 @@ function GameWindow({ chatId, gameId }: { chatId: string; gameId: string }) {
   return (
     <Modal
       cls={`game-modal game-${def.id}`}
+      label={def.name}
       title={
         <span className="game-title">
           <span className="game-title-art">
@@ -408,6 +409,7 @@ function Picker({ c }: { c: Chat }) {
   return (
     <Modal
       cls="game-picker"
+      label="Games"
       title={
         <span className="game-title">
           <GamesIcon /> Games
@@ -444,7 +446,7 @@ function Picker({ c }: { c: Chat }) {
       )}
       <div className="gpick-grid">
         {GAME_LIST.map((d) => (
-          <button key={d.id} className="gpick-tile" style={{ '--hue': d.hue } as React.CSSProperties} disabled={!!busy || !vs} onClick={() => go(d.id)}>
+          <button key={d.id} className="gpick-tile" data-agent="game-tile" style={{ '--hue': d.hue } as React.CSSProperties} disabled={!!busy || !vs} onClick={() => go(d.id)}>
             <span className="gpick-art">
               <d.Thumb />
             </span>

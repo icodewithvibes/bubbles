@@ -19,6 +19,18 @@ import './index.css'
 import App from './App'
 import { boot } from './services/session'
 
+// Dev only: the AI-agent helper (src/dev/agent.ts). Safe mode is decided before boot() so not even
+// the first presence update leaves the browser. Production builds drop this whole block.
+if (import.meta.env.DEV) {
+  try {
+    const g = globalThis as { __agentSafe?: boolean }
+    if (navigator.webdriver || new URLSearchParams(location.search).has('agent') || sessionStorage.getItem('bubbles.agentSafe') === '1') g.__agentSafe = true
+  } catch {
+    /* private mode */
+  }
+  void import('./dev/agent')
+}
+
 boot()
 
 createRoot(document.getElementById('root')!).render(

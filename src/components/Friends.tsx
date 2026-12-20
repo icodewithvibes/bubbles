@@ -212,7 +212,7 @@ export function FriendsView() {
   return (
     <section className="friends">
       <header className="fr-head">
-        <a className="icon-btn back" href="#/">
+        <a className="icon-btn back" href="#/" aria-label="Back" data-agent="back">
           <Ic name="back" />
         </a>
         <div className="fr-title">

@@ -130,11 +130,14 @@ function WhatsNew() {
       className="modal wn"
       role="dialog"
       aria-modal="true"
+      aria-label="What's new in Bubbles"
+      data-agent="modal"
+      data-agent-kind="whats-new"
 
     >
       <div className="wn-hero">
         <div className="wn-aurora" aria-hidden />
-        <button className="icon-btn sm wn-close" onClick={closeModal} aria-label="Close">
+        <button className="icon-btn sm wn-close" onClick={closeModal} aria-label="Close" data-agent="modal-close">
           <Ic name="x" />
         </button>
         <span className="wn-badge">v{APP_VERSION}</span>
@@ -147,7 +150,7 @@ function WhatsNew() {
         ))}
       </div>
       <div className="wn-foot">
-        <button className="btn btn-primary wn-go" onClick={closeModal}>
+        <button className="btn btn-primary wn-go" data-agent="whats-new-done" onClick={closeModal}>
           Let's go
         </button>
       </div>

@@ -267,6 +267,8 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
     <div
       className={`msg ${mine ? 'mine' : 'theirs'} ${start ? 'start' : ''} ${end ? 'end' : ''} ${m.pending ? 'pending' : ''} ${reactions.length ? 'has-tb' : ''}`}
       id={`m-${m.id}`}
+      data-agent="message"
+      data-mine={mine || undefined}
       onContextMenu={(e) => {
         if ((e.target as Element).closest('a')) return
         e.preventDefault()
@@ -346,18 +348,18 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
             </div>
           )}
           <div className="msg-tools">
-            <button data-keep-pop title="React" onClick={(e) => openTapback(m, e.currentTarget.closest('.msg-content')!)}>
+            <button data-keep-pop title="React" data-agent="msg-react" onClick={(e) => openTapback(m, e.currentTarget.closest('.msg-content')!)}>
               <Ic name="smile" />
             </button>
-            <button title="Reply" onClick={() => startReply(m)}>
+            <button title="Reply" data-agent="msg-reply" onClick={() => startReply(m)}>
               <Ic name="reply" />
             </button>
             {mine && !m.image && !m.media && !m.sticker && !m.game && (
-              <button title="Edit" onClick={() => startEdit(m)}>
+              <button title="Edit" data-agent="msg-edit" onClick={() => startEdit(m)}>
                 <Ic name="pencil" />
               </button>
             )}
-            <button data-keep-pop title="More" onClick={(e) => openMsgMenu(m, e.currentTarget)}>
+            <button data-keep-pop title="More" data-agent="msg-more" onClick={(e) => openMsgMenu(m, e.currentTarget)}>
               <Ic name="more" />
             </button>
           </div>
@@ -558,6 +560,9 @@ function Messages({ c }: { c: Chat }) {
       <div
         id="msgs"
         className="msgs"
+        role="log"
+        aria-label="Messages"
+        data-agent="messages"
         ref={ref}
         onScroll={() => {
           const el = ref.current!
@@ -638,11 +643,11 @@ function ChatHead({ c }: { c: Chat }) {
   useStore((s) => s.users)
   const dnd = dm && presenceOf(other) === 'dnd'
   return (
-    <header className="chat-head">
-      <a className="icon-btn back" href="#/">
+    <header className="chat-head" data-agent="chat-header">
+      <a className="icon-btn back" href="#/" aria-label="Back" data-agent="back">
         <Ic name="back" />
       </a>
-      <button className="ch-who" onClick={() => set({ detailsOpen: !detailsOpen })}>
+      <button className="ch-who" data-agent="chat-title" aria-expanded={detailsOpen} onClick={() => set({ detailsOpen: !detailsOpen })}>
         <ChatAvatar c={c} size={36} />
         <span className="ch-name">
           {chatTitle(c)}
@@ -662,7 +667,7 @@ function ChatHead({ c }: { c: Chat }) {
       <span className="ch-actions">
         {dm && <BeatsButton c={c} />}
         {dm && (
-          <button className="icon-btn ch-call" title="Video call" onClick={() => startCall(c.id, other)}>
+          <button className="icon-btn ch-call" title="Video call" data-agent="video-call" onClick={() => startCall(c.id, other)}>
             <ActionIcon name="video" />
           </button>
         )}
@@ -670,6 +675,7 @@ function ChatHead({ c }: { c: Chat }) {
           className={`icon-btn ch-search ${searchOpen && searchMode === 'time' ? 'on' : ''}`}
           title="Go back in time: first messages, a date, or a week"
           aria-label="Go back in time"
+          data-agent="time-travel"
           onClick={() => set({ searchOpen: !(searchOpen && searchMode === 'time'), searchMode: 'time', detailsOpen: false })}
         >
           <ActionIcon name="history" />
@@ -678,11 +684,12 @@ function ChatHead({ c }: { c: Chat }) {
           className={`icon-btn ch-search ${searchOpen && searchMode === 'search' ? 'on' : ''}`}
           title="Search messages (Ctrl+F)"
           aria-label="Search messages"
+          data-agent="search-messages"
           onClick={() => set({ searchOpen: !(searchOpen && searchMode === 'search'), searchMode: 'search', detailsOpen: false })}
         >
           <ActionIcon name="search" />
         </button>
-        <button className={`icon-btn ch-info ${detailsOpen ? 'on' : ''}`} title="Details" onClick={() => set({ detailsOpen: !detailsOpen, searchOpen: false })}>
+        <button className={`icon-btn ch-info ${detailsOpen ? 'on' : ''}`} title="Details" data-agent="details" aria-expanded={detailsOpen} onClick={() => set({ detailsOpen: !detailsOpen, searchOpen: false })}>
           <ActionIcon name="info" />
         </button>
       </span>
@@ -823,37 +830,39 @@ function Composer({ c }: { c: Chat }) {
   }
 
   return (
-    <footer className="composer">
+    <footer className="composer" data-agent="composer">
       <UploadBar />
       {editing ? (
-        <div className="comp-bar">
+        <div className="comp-bar" data-agent="edit-bar">
           <Ic name="pencil" />
           <span>Editing message</span>
           <small>Esc to cancel · Enter to save</small>
-          <button className="icon-btn sm" onClick={cancel}>
+          <button className="icon-btn sm" aria-label="Cancel editing" data-agent="cancel-edit" onClick={cancel}>
             <Ic name="x" />
           </button>
         </div>
       ) : replyTo ? (
-        <div className="comp-bar">
+        <div className="comp-bar" data-agent="reply-bar">
           <Ic name="reply" />
           <span>
             Replying to <b>{nameOf(replyTo.senderId)}</b>
           </span>
           <small>{replyTo.text || '📷 Photo'}</small>
-          <button className="icon-btn sm" onClick={cancel}>
+          <button className="icon-btn sm" aria-label="Cancel reply" data-agent="cancel-reply" onClick={cancel}>
             <Ic name="x" />
           </button>
         </div>
       ) : null}
       <div className="comp-row">
-        <button className="comp-plus" title="Send photos or videos" onClick={() => file.current?.click()}>
+        <button className="comp-plus" title="Send photos or videos" data-agent="attach" onClick={() => file.current?.click()}>
           <ActionIcon name="plus" />
         </button>
         <CameraButton c={c} />
         <button
           className="comp-plus comp-emoji"
           title="Emoji"
+          aria-label="Emoji"
+          data-agent="emoji"
           data-keep-pop
           onClick={(e) => (isPopoverOpen('emoji-pop') ? closePopover() : openEmojiPicker(e.currentTarget, composerApi.insert))}
         >
@@ -862,15 +871,17 @@ function Composer({ c }: { c: Chat }) {
         <button
           className="comp-plus comp-sticker"
           title="Stickers"
+          aria-label="Stickers"
+          data-agent="stickers"
           data-keep-pop
           onClick={(e) => (isPopoverOpen('sticker-pop') ? closePopover() : openStickerPicker(e.currentTarget, sendSticker))}
         >
           <ActionIcon name="sticker" />
         </button>
-        <button className="comp-plus comp-gif" title="GIFs" data-keep-pop onClick={(e) => (isPopoverOpen('gif-pop') ? closePopover() : openGifPicker(e.currentTarget, sendGif))}>
+        <button className="comp-plus comp-gif" title="GIFs" aria-label="GIFs" data-agent="gifs" data-keep-pop onClick={(e) => (isPopoverOpen('gif-pop') ? closePopover() : openGifPicker(e.currentTarget, sendGif))}>
           <ActionIcon name="gif">GIF</ActionIcon>
         </button>
-        <button className="comp-plus comp-games" title="Games" aria-label="Games" onClick={() => openGamePicker(c)}>
+        <button className="comp-plus comp-games" title="Games" aria-label="Games" data-agent="games" onClick={() => openGamePicker(c)}>
           <ActionIcon name="games"><GamesIcon /></ActionIcon>
         </button>
         <div className="comp-field">
@@ -881,6 +892,7 @@ function Composer({ c }: { c: Chat }) {
             autoCorrect="off"
             placeholder={dm ? `Message ${user(otherMember(c)).displayName}` : `Message ${chatTitle(c)}`}
             aria-label="Message"
+            data-agent="composer-input"
             value={text}
             onChange={(e) => {
               const v = ac.onInput(e)
@@ -918,6 +930,8 @@ function Composer({ c }: { c: Chat }) {
               className={`ac-chip${ac.faded ? ' faded' : ''}`}
               title={ac.fix.suggested ? 'Apply suggestion' : 'Undo (Backspace or Esc)'}
               disabled={ac.faded}
+              aria-label={ac.fix.suggested ? `Use suggestion: ${ac.fix.to}` : `Undo autocorrect: ${ac.fix.to} back to ${ac.fix.from}`}
+              data-agent={ac.fix.suggested ? 'autocorrect-suggestion' : 'autocorrect-undo'}
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => ac.fix?.suggested ? ac.accept() : ac.undo()}
             >
@@ -935,6 +949,8 @@ function Composer({ c }: { c: Chat }) {
             <button
               className="send-btn"
               title="Send (hold or right-click for effects)"
+              aria-label="Send"
+              data-agent="send"
               onPointerDown={holdStart}
               onPointerUp={holdEnd}
               onPointerLeave={() => press.current && (clearTimeout(press.current), (press.current = null))}
@@ -984,10 +1000,10 @@ function Details({ c }: { c: Chat }) {
   const wallInput = useRef<HTMLInputElement>(null)
   const members = [...c.members].sort((a, b) => (a === uid ? -1 : b === uid ? 1 : byName(a, b)))
   return (
-    <aside className="details">
+    <aside className="details" aria-label="Details" data-agent="details-panel">
       <header className="det-head">
         <b>Details</b>
-        <button className="icon-btn sm" onClick={() => set({ detailsOpen: false })}>
+        <button className="icon-btn sm" aria-label="Close details" data-agent="details-close" onClick={() => set({ detailsOpen: false })}>
           <Ic name="x" />
         </button>
       </header>
@@ -1157,7 +1173,7 @@ export function ChatView({ id }: { id: string }) {
     ) : null
 
   return (
-    <section className={`chat ${detailsOpen || searchOpen ? 'details-open' : ''}`}>
+    <section className={`chat ${detailsOpen || searchOpen ? 'details-open' : ''}`} aria-label="Conversation" data-agent="chat-view">
       <div
         className={`chat-col ${wall || themed ? 'has-wall' : ''} ${wall ? 'own-wall' : ''} ${wall && themed ? 'layered-wall' : ''} ${drop ? 'drop' : ''}`}
         style={wall && !themed ? { backgroundImage: `url("${wall}")` } : undefined}
