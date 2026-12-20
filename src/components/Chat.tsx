@@ -51,6 +51,7 @@ import { openStickerPicker, stickerUrl } from './Stickers'
 import { GameCard, openGamePicker } from '@/games/ui'
 import { GamesIcon } from '@/games/art'
 import { BeatsButton } from './Beats'
+import { LocationCard, SharingBar, openLocationMenu } from './Location'
 import { ChatAvatar, Ic, Logo, Modal, Moon, Rich, UserAvatar, closePopover, isPopoverOpen, openMenu, openPopover } from './ui'
 
 const TAPBACKS = ['❤️', '👍', '👎', '😂', '‼️', '❓']
@@ -142,10 +143,10 @@ function openMsgMenu(m: Message, anchor: Element, at?: { x: number; y: number })
     [
       { id: 'react', label: 'Add Reaction', icon: <Ic name="smile" />, run: () => setTimeout(() => openTapback(m, content), 0) },
       { id: 'reply', label: 'Reply', icon: <Ic name="reply" />, run: () => startReply(m) },
-      mine && !m.image && !m.media && !m.sticker && !m.game && { id: 'edit', label: 'Edit', icon: <Ic name="pencil" />, run: () => startEdit(m) },
+      mine && !m.image && !m.media && !m.sticker && !m.game && !m.location && { id: 'edit', label: 'Edit', icon: <Ic name="pencil" />, run: () => startEdit(m) },
       !!m.effect && m.effect !== 'invisible' && { id: 'replay', label: `Replay ${effectLabel(m.effect)}`, icon: <span>✨</span>, run: () => replayEffect(m) },
       !!m.text && { id: 'copy', label: 'Copy Text', icon: <Ic name="copy" />, run: () => void navigator.clipboard.writeText(m.text).then(() => toast('Copied')) },
-      !m.game && { id: 'forward', label: 'Forward…', icon: <Ic name="forward" />, run: () => openForward(m) },
+      !m.game && !m.location && { id: 'forward', label: 'Forward…', icon: <Ic name="forward" />, run: () => openForward(m) },
       mine && '-',
       mine && { id: 'unsend', label: 'Unsend', icon: <Ic name="trash" />, danger: true, run: () => unsend(m) },
     ],
@@ -258,7 +259,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
     return () => window.removeEventListener('bubbles:replay', replay)
   }, [m.id, bubbleFx])
   const fxClass = bubbleFx ? `fx-${bubbleFx} ${play ? 'fx-play' : ''} ${revealed ? 'revealed' : ''}` : ''
-  const jumbo = !m.image && !m.media && !m.sticker && !m.game && isEmojiOnly(m.text)
+  const jumbo = !m.image && !m.media && !m.sticker && !m.game && !m.location && isEmojiOnly(m.text)
   const reactions = Object.entries(m.reactions ?? {})
   const grouped: Record<string, string[]> = {}
   reactions.forEach(([u, e]) => (grouped[e] ||= []).push(u))
@@ -315,7 +316,9 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
             if (sp) sp.classList.add('shown')
           }}
         >
-          {m.game ? (
+          {m.location ? (
+            <LocationCard m={m} chatId={get().msgChatId ?? ''} mine={mine} />
+          ) : m.game ? (
             <GameCard m={m} latest={!!gameLatest} />
           ) : m.sticker ? (
             <img className={`sticker-img ${fxClass}`} src={stickerUrl(m.sticker)} alt="Sticker" draggable={false} />
@@ -354,7 +357,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
             <button title="Reply" data-agent="msg-reply" onClick={() => startReply(m)}>
               <Ic name="reply" />
             </button>
-            {mine && !m.image && !m.media && !m.sticker && !m.game && (
+            {mine && !m.image && !m.media && !m.sticker && !m.game && !m.location && (
               <button title="Edit" data-agent="msg-edit" onClick={() => startEdit(m)}>
                 <Ic name="pencil" />
               </button>
@@ -832,6 +835,7 @@ function Composer({ c }: { c: Chat }) {
   return (
     <footer className="composer" data-agent="composer">
       <UploadBar />
+      <SharingBar c={c} />
       {editing ? (
         <div className="comp-bar" data-agent="edit-bar">
           <Ic name="pencil" />
@@ -883,6 +887,15 @@ function Composer({ c }: { c: Chat }) {
         </button>
         <button className="comp-plus comp-games" title="Games" aria-label="Games" data-agent="games" onClick={() => openGamePicker(c)}>
           <ActionIcon name="games"><GamesIcon /></ActionIcon>
+        </button>
+        <button
+          className="comp-plus comp-loc"
+          title="Share location"
+          aria-label="Share location"
+          data-agent="location"
+          onClick={(e) => (isPopoverOpen('loc-menu') ? closePopover() : openLocationMenu(c, e.currentTarget))}
+        >
+          <Ic name="mapPin" />
         </button>
         <div className="comp-field">
           <textarea

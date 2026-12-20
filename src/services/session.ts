@@ -57,6 +57,7 @@ import { get, initialState, set, toast } from '@/store'
 import { updateMessages } from '@/lib/messageChanges'
 import { flushDrafts } from '@/lib/local'
 import { restoreSlowSignIn, signInRestored } from '@/lib/authRestore'
+import { pauseAllTracking, resumeTracking, stopTracking } from './location'
 
 const userRef = (uid: string) => doc(db, 'users', uid)
 const chatRef = (id: string) => doc(db, 'chats', id)
@@ -279,9 +280,11 @@ function startApp() {
   // Re-evaluate "online"/typing freshness and DND expiry without new data.
   live.timers.push(setInterval(() => set((s) => ({ tick: s.tick + 1 })), 1000))
   if (N.permission() === 'granted' && N.pushConfigured()) void N.enablePush(uid)
+  resumeTracking(uid)
 }
 
 function teardown() {
+  pauseAllTracking()
   live.unsubs.forEach((u) => u())
   live.userUnsubs.forEach((u) => u())
   live.timers.forEach(clearInterval)
@@ -571,6 +574,7 @@ export function postMessage(
     media,
     sticker,
     game,
+    location: loc,
     label: customLabel,
     id,
   }: {
@@ -582,6 +586,7 @@ export function postMessage(
     media?: Message["media"]
     sticker?: string
     game?: Message['game']
+    location?: Message['location']
     /** Chat-list text when there is no message text (games). */
     label?: string
     /** Pre-allocated id (media uploads use it as their Storage folder). */
@@ -598,6 +603,7 @@ export function postMessage(
   if (media) msg.media = media
   if (sticker) msg.sticker = sticker
   if (game) msg.game = game
+  if (loc) msg.location = loc
   const label = customLabel ? customLabel : sticker ? "🩷 Sticker" : media ? MEDIA_LABEL[media.kind] : image ? (isGif(image) ? 'GIF' : '📷 Photo') : ''
   if (get().urgentNext && !system) {
     msg.urgent = true
@@ -620,10 +626,16 @@ export function postMessage(
   })
   live.typingSentAt = 0
   if (!system) N.playSound('out')
-  return b.commit().catch((e) => {
-    console.error(e)
-    toast('Message failed to send', 'error')
-  })
+  return b.commit().then(
+    () => true,
+    (e) => {
+      console.error(e)
+      toast(loc && (e as { code?: string }).code === 'permission-denied'
+        ? 'Location sharing needs the new firestore.rules published.'
+        : 'Message failed to send', 'error')
+      return false
+    },
+  )
 }
 
 export async function editMessage(c: Chat, m: Message, text: string) {
@@ -647,7 +659,8 @@ export function unsend(m: Message) {
   const c = get().chats[get().msgChatId ?? '']
   if (!c) return
   const b = writeBatch(db)
-  b.update(msgRef(c.id, m.id), { deleted: true, text: '', image: deleteField(), media: deleteField(), sticker: deleteField(), effect: deleteField(), transcript: deleteField() })
+  stopTracking(m.id)
+  b.update(msgRef(c.id, m.id), { deleted: true, text: '', image: deleteField(), media: deleteField(), sticker: deleteField(), effect: deleteField(), transcript: deleteField(), location: deleteField() })
   void deleteMedia(m.media)
   if (m.media && isChunked(m.media.url)) void deleteChunks(c.id, m.id)
   if (c.lastMessage?.id === m.id) b.update(chatRef(c.id), { 'lastMessage.text': 'unsent a message', 'lastMessage.system': true })

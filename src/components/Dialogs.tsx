@@ -308,6 +308,33 @@ export function confirmRemoveFriend(uid: string) {
   )
 }
 
+// ============================================================================
+// iPhone: notifications need Bubbles on the Home Screen
+// ============================================================================
+export function openInstallHelp() {
+  openModal(
+    <Modal cls="small install-help" title="Get Bubbles on your iPhone" foot={<button className="btn btn-primary" onClick={closeModal}>Got it</button>}>
+      <ol className="install-steps">
+        <li>
+          <Ic name="iosShare" />
+          <span>Tap the <b>Share</b> button in Safari's toolbar.</span>
+        </li>
+        <li>
+          <Ic name="plusSquare" />
+          <span>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</span>
+        </li>
+        <li>
+          <Ic name="bell" />
+          <span>Open <b>Bubbles</b> from your Home Screen, sign in, and tap <b>Turn on</b> for notifications.</span>
+        </li>
+      </ol>
+      <p className="modal-text">
+        It then opens full screen like any other app, with its own icon, notifications on your lock screen and an unread badge. Needs iOS 16.4 or later.
+      </p>
+    </Modal>,
+  )
+}
+
 export function openLightbox(src: string) {
   openModal(
     <div className="modal lightbox" role="dialog" aria-modal="true">
@@ -471,7 +498,7 @@ function Settings() {
           <h3>Notifications</h3>
           <div className="set-row">
             <span>
-              Desktop notifications
+              {N.isIOS() ? 'Notifications' : 'Desktop notifications'}
               <small>
                 {p === 'granted'
                   ? N.pushActive()
@@ -480,10 +507,17 @@ function Settings() {
                   : p === 'denied'
                     ? 'Blocked by the browser'
                     : p === 'unsupported'
-                      ? 'Not supported here'
+                      ? N.needsInstall()
+                        ? 'On iPhone, add Bubbles to your Home Screen first'
+                        : 'Not supported here'
                       : 'Off'}
               </small>
             </span>
+            {N.needsInstall() && (
+              <button className="btn btn-sm btn-primary" onClick={openInstallHelp}>
+                Show me how
+              </button>
+            )}
             {p === 'default' && (
               <button className="btn btn-sm btn-primary" onClick={() => void enableNotifications()}>
                 Turn on

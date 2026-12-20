@@ -16,7 +16,7 @@ import {
 import type { Chat } from '@/lib/types'
 import { N, enableNotifications, markRead, setStatus, toggleMute } from '@/services/session'
 import { set, useStore } from '@/store'
-import { openCompose, openSettings, pickAvatar } from './Dialogs'
+import { openCompose, openInstallHelp, openSettings, pickAvatar } from './Dialogs'
 import { usePeek } from './Peek'
 import { togglePin, useLocal } from '@/lib/local'
 import { Avatar, ChatAvatar, Ic, Logo, Moon, openMenu } from './ui'
@@ -285,6 +285,21 @@ function NotifBanner() {
     set((s) => ({ tick: s.tick + 1 }))
   }
   if (dismissed) return <div id="notifBanner" />
+  if (N.needsInstall())
+    return (
+      <div id="notifBanner">
+        <div className="banner">
+          <Ic name="bell" />
+          <span>To get notifications on your iPhone, add Bubbles to your Home Screen.</span>
+          <button className="btn btn-sm btn-primary" data-agent="ios-install-help" onClick={openInstallHelp}>
+            Show me how
+          </button>
+          <button className="icon-btn sm" title="Dismiss" onClick={dismiss}>
+            <Ic name="x" />
+          </button>
+        </div>
+      </div>
+    )
   if (p === 'default')
     return (
       <div id="notifBanner">
@@ -305,7 +320,11 @@ function NotifBanner() {
       <div id="notifBanner">
         <div className="banner warn">
           <Ic name="bellOff" />
-          <span>Notifications are blocked. Click the lock icon in the address bar to allow them.</span>
+          <span>
+            {N.isIOS()
+              ? 'Notifications are off. Turn them on in Settings → Notifications → Bubbles.'
+              : 'Notifications are blocked. Click the lock icon in the address bar to allow them.'}
+          </span>
           <button className="icon-btn sm" title="Dismiss" onClick={dismiss}>
             <Ic name="x" />
           </button>

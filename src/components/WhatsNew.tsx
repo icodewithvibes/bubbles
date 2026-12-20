@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.15.0'
+export const APP_VERSION = '2.16.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,24 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '📍',
+    hue: 10,
+    title: 'Live location',
+    text: (
+      <>
+        Tap the <b>pin</b> next to the message box to share where you are for 15 minutes, 1 hour or 8 hours, or just send it once. Friends see you move on a map and can open it in Maps for directions. Tap <b>Stop sharing</b> anytime. It updates while Bubbles is open on your phone.
+      </>
+    ),
+    wide: true,
+  },
+  {
+    icon: '📱',
+    hue: 220,
+    title: 'Bubbles on your iPhone',
+    text: <>In Safari, tap <b>Share → Add to Home Screen</b>. Bubbles then opens full screen with its own icon, and you can turn on real notifications that show on your lock screen, even when it's closed.</>,
+    wide: true,
+  },
   {
     icon: '✍️',
     hue: 150,

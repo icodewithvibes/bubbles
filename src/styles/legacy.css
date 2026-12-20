@@ -490,7 +490,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .urgent-on { color: var(--text-2); }
 
 /* composer */
-.composer { padding: 8px 14px 14px; flex: none; }
+.composer { padding: 8px 14px calc(14px + env(safe-area-inset-bottom)); flex: none; }
 .comp-bar {
   display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 12px; margin: 0 0 8px 46px; border-radius: 12px;
   background: var(--bg-2); font-size: 13px;
@@ -1059,7 +1059,7 @@ kbd { font: 600 11px/1 ui-monospace, monospace; padding: 3px 6px; border-radius:
 /* The toolbar and the text field need separate rows on phones and narrow panes. */
 .composer { container-type: inline-size; }
 @container (max-width: 500px) {
-  .comp-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; justify-items: center; }
+  .comp-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; justify-items: center; }
   .comp-field { grid-column: 1 / -1; width: 100%; min-width: 0; }
   .comp-field textarea { min-width: 0; font-size: 16px; }
 }

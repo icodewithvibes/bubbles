@@ -27,6 +27,15 @@ export async function registerSW() {
 }
 
 export const supported = () => 'Notification' in window;
+
+// iPhone and iPad only allow web notifications once Bubbles is added to the Home Screen
+// (iOS 16.4 or later). In plain Safari there is no Notification API at all.
+export const isIOS = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isStandalone = () =>
+  window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+/** On an iPhone in Safari: notifications need "Add to Home Screen" first. */
+export const needsInstall = () => isIOS() && !isStandalone();
 export const permission = () => (supported() ? Notification.permission : 'unsupported');
 export const pushConfigured = () => !!self.FIREBASE_VAPID_KEY;
 export const pushActive = () => !!token;

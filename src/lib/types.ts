@@ -68,7 +68,25 @@ export interface Message {
   sticker?: string
   /** Whisper transcript of a voice message. */
   transcript?: string
+  /** A shared location, one-off or live (the sender keeps updating it). */
+  location?: LocationShare
   pending?: boolean
+}
+
+/** Times are milliseconds since 1970 (Date.now()). */
+export interface LocationShare {
+  lat: number
+  lng: number
+  /** accuracy radius in meters */
+  acc?: number
+  /** true while the sender is still sending updates */
+  live: boolean
+  /** when a live share stops on its own */
+  until?: number
+  /** when this position was taken */
+  at: number
+  /** the sender stopped it early (or it ran out) */
+  ended?: boolean
 }
 
 export interface Rel {

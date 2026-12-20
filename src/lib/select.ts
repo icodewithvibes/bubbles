@@ -97,6 +97,7 @@ export const isGif = (src?: string) => /^data:image\/gif|\.gif(\?|$)/i.test(src 
 /** Short label for a message without text (reply previews, peek, forwards). */
 export function msgLabel(m: Message) {
   if (m.game) return `🎮 ${m.game.note}`
+  if (m.location) return m.location.live ? '📍 Live location' : '📍 Location'
   if (m.sticker) return 'Sticker'
   const k = m.media?.kind
   if (k === 'audio') return '🎤 Voice message'

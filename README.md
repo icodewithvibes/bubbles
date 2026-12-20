@@ -12,6 +12,8 @@ Real-time chat for you and your friends. It looks like iMessage, with a few Disc
 - **Do Not Disturb.** Silences your notifications for 1 hour, 8 hours, 24 hours or until you turn it off. Friends see a moon on your avatar and "*Name* has notifications silenced", plus a **Notify Anyway** button for something urgent.
 - **Notifications.** System notifications on a Chromebook, a sound, unread count in the tab title, and a badge on the installed app icon. You can mute single conversations ("Hide Alerts").
 - **Installable app (PWA)**, with light and dark mode and a bubble color picker.
+- **iPhone app.** Add Bubbles to your Home Screen from Safari and it runs full screen with its own icon, lock-screen notifications (even when closed) and an unread badge. Needs iOS 16.4+.
+- **Live location.** Share where you are in any chat for 15 minutes, 1 hour or 8 hours (or just once). Friends watch you move on a map and can open it in Maps.
 
 ---
 
@@ -31,17 +33,23 @@ Real-time chat for you and your friends. It looks like iMessage, with a few Disc
 3. After a minute the site is live at `https://YOUR-NAME.github.io/REPO-NAME/`.
 4. Back in Firebase, go to **Authentication → Settings → Authorized domains → Add domain** and enter `YOUR-NAME.github.io`.
 
-### 3. Notifications on a Chromebook
+### 3. Bubbles on an iPhone
+1. Open the site in **Safari**, tap **Share** (the square with an arrow), then **Add to Home Screen → Add**.
+2. Open Bubbles from the new Home Screen icon and sign in. Tap **Turn on** in the blue banner (or Settings → Notifications) and allow notifications.
+3. For notifications while Bubbles is closed, finish step 5 below (the Web Push key). iPhones only deliver these to the Home Screen app, not to a Safari tab.
+4. Live location asks for location access the first time. If you said no, turn it back on in **Settings → Privacy & Security → Location Services → Safari Websites**. Web apps can't use location while closed, so a live share pauses when you close Bubbles and picks up again when you open it.
+
+### 4. Notifications on a Chromebook
 1. Open the site in Chrome and click **Turn on** in the blue banner (or go to Settings → Notifications).
 2. **Install it as an app.** Click the install icon at the right end of the address bar (or ⋮ → *Cast, save and share → Install page as app*). It then opens in its own window, gets a shelf icon with an unread badge, and its notifications look like a native app's.
 3. Check that ChromeOS isn't blocking them: **Settings → Apps → Notifications** must allow Chrome and Bubbles. ChromeOS's own *Do Not Disturb* in Quick Settings also silences everything.
 
 With only those steps, notifications arrive whenever Bubbles is open, including when it's minimized or in a background tab. If you also want them when the app is fully closed, see the optional step below.
 
-### 4. (Optional) Push notifications when the app is closed
+### 5. (Optional) Push notifications when the app is closed
 This needs a Cloud Function, which requires Firebase's **Blaze** (pay-as-you-go) plan. A friend group stays far inside the free allowance, but it does need a billing card on file.
 
-1. **Project settings → Cloud Messaging → Web Push certificates → Generate key pair.** Paste the key into `FIREBASE_VAPID_KEY` in `firebase-config.js`.
+1. **Project settings → Cloud Messaging → Web Push certificates → Generate key pair.** Paste the key into `VAPID_KEY` in [`src/lib/firebase.ts`](src/lib/firebase.ts).
 2. Upgrade the project to Blaze (bottom left of the console). Then run:
    ```bash
    npm install -g firebase-tools

@@ -1,6 +1,6 @@
 /* Service worker: makes Bubbles installable, keeps the app shell available offline,
    and shows push notifications while the app is closed. */
-const CACHE = 'bubbles-v2-2';
+const CACHE = 'bubbles-v2-3';
 // Vite fingerprints every asset, so only the entry page needs precaching; the rest is cached as it loads.
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-72.png'];
 
@@ -49,29 +49,33 @@ self.addEventListener('fetch', (e) => {
 });
 
 // ---------- background push (Firebase Cloud Messaging) ----------
-try {
-  importScripts('./firebase-config.js');
-  if (self.FIREBASE_CONFIG?.apiKey && self.FIREBASE_VAPID_KEY) {
-    importScripts(
-      'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js',
-      'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js',
-    );
-    firebase.initializeApp(self.FIREBASE_CONFIG);
-    firebase.messaging().onBackgroundMessage((payload) => {
-      const d = payload.data || {};
-      return self.registration.showNotification(d.title || 'New message', {
-        body: d.body || '',
-        icon: d.icon || './icons/icon-192.png',
-        badge: './icons/badge-72.png',
-        tag: d.chatId,
-        renotify: true,
-        data: { chatId: d.chatId, messageId: d.messageId },
-      });
+// The Cloud Function sends data-only FCM messages. We read the push ourselves instead of
+// loading the Firebase SDK here, because iPhone (Safari) requires a visible notification
+// for every push and turns push off for apps that skip one. Chrome forgives a skipped
+// push now and then, so there we stay quiet while Bubbles is on screen (the page already
+// shows a banner for the new message).
+const SAFARI = /Safari/.test(self.navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox/.test(self.navigator.userAgent);
+
+self.addEventListener('push', (e) => {
+  let payload = {};
+  try { payload = e.data ? e.data.json() : {}; } catch { payload = { data: { body: e.data?.text() } }; }
+  const d = payload.data || payload.notification || payload;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const onScreen = wins.some((w) => w.visibilityState === 'visible' && w.focused);
+    if (onScreen && !SAFARI) return;
+    await self.registration.showNotification(d.title || 'New message', {
+      body: d.body || '',
+      icon: d.icon || './icons/icon-192.png',
+      badge: './icons/badge-72.png',
+      tag: d.chatId || 'bubbles',
+      renotify: true,
+      data: { chatId: d.chatId, messageId: d.messageId },
     });
-  }
-} catch (err) {
-  console.warn('Push disabled in service worker', err);
-}
+    // The home-screen icon shows a dot until Bubbles opens and sets the real unread count.
+    if (!onScreen) self.navigator.setAppBadge?.().catch(() => {});
+  })());
+});
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
