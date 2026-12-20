@@ -45,7 +45,7 @@ export const SLANG = new Set(
     'dookie cringey vibey laggy sweaty tryhard nerfed buffed respawn ' +
     'alr lowk lowky prolly tryna whatchu whatchya wussup wassup yesir yessir nahh smth smthing sumn finna ' +
     'shouldve couldve wouldve mightve mustve howd whyd whatd whered imma ima ion idrk idrc idfk ' +
-    'chatgpt codex claude macbook github copilot tiktok doin goin nothin nuthin'
+    'chatgpt codex claude macbook github copilot tiktok doin goin nothin nuthin yoru'
   ).split(' '),
 )
 
@@ -55,7 +55,9 @@ export const TYPOS: Record<string, string> = {
   oblysusly: 'obviously', basicly: 'basically', fron: 'from', tommrow: 'tomorrow',
   thnaks: 'thanks', frend: 'friend', wating: 'waiting', happend: 'happened', comming: 'coming',
   apparantly: 'apparently', thabk: 'thank', aboit: 'about', havr: 'have',
-  teh: 'the', hte: 'the', adn: 'and', taht: 'that', thta: 'that', waht: 'what',
+  accomodate: 'accommodate', accidently: 'accidentally', arround: 'around', carefull: 'careful', cemetary: 'cemetery',
+  excercise: 'exercise', mistery: 'mystery', puting: 'putting', tatoo: 'tattoo',
+  theif: 'thief', teh: 'the', hte: 'the', adn: 'and', taht: 'that', thta: 'that', waht: 'what',
   thier: 'their', recieve: 'receive', recieved: 'received', wierd: 'weird', freind: 'friend', freinds: 'friends',
   becuase: 'because', beacuse: 'because', becasue: 'because', definately: 'definitely', definatly: 'definitely',
   seperate: 'separate', untill: 'until', occured: 'occurred', tommorow: 'tomorrow', tomorow: 'tomorrow', tommorrow: 'tomorrow',
@@ -89,7 +91,7 @@ export interface Verdict {
  * What to do with a word someone just finished typing. `learned` holds words this person
  * uses (reverted fixes, words they've sent, everyone's names in the chat).
  */
-export function check(raw: string, dict: Dict, opts: { learned?: Set<string>; sentenceStart?: boolean } = {}): Verdict {
+export function check(raw: string, dict: Dict, opts: { learned?: Set<string>; sentenceStart?: boolean; before?: string } = {}): Verdict {
   if (!/^[A-Za-z]+$/.test(raw)) return { to: null, why: /[^\x00-\x7f]/.test(raw) ? 'foreign' : 'symbol' }
   const lower = raw.toLowerCase()
   if (raw.length >= 2 && raw === raw.toUpperCase()) return { to: null, why: 'caps' } // LOUD, or an acronym
@@ -103,81 +105,211 @@ export function check(raw: string, dict: Dict, opts: { learned?: Set<string>; se
   const typo = Object.hasOwn(TYPOS, lower) ? TYPOS[lower] : null
   if (typo) return { to: matchCase(raw, typo), why: 'typo' }
   if (isWord(lower, dict)) return { to: null, why: 'known' }
-  if (lower.length < 5) return { to: null, why: 'short' }
-  if (lower.length > 24 || !VOWEL.test(lower)) return { to: null, why: 'abbrev' }
+  if (lower.length < 4) return { to: null, why: 'short' }
+  if (lower.length > 24) return { to: null, why: 'abbrev' }
+  // No vowels is usually shorthand (thx, srry, wrng). A vowel hit as a neighbouring key (thwt,
+  // whzt, tdll) is the one exception, checked below.
+  const vowelless = !VOWEL.test(lower)
   if (/^(b|j|m)?(a?h+a+|h+e+|j+a+|j+e+|k+e+)+h?$/.test(lower)) return { to: null, why: 'slang' }
-  if (/(.)\1$/.test(lower)) return { to: null, why: 'stretched' }
+  // A doubled last letter on a real word is stretching on purpose (waitt, helloo); "adress" is not.
+  if (/(.)\1$/.test(lower) && isWord(lower.slice(0, -1), dict)) return { to: null, why: 'stretched' }
   if (lower.endsWith('in') && isWord(lower + 'g', dict)) return { to: null, why: 'slang' }
-  if (compound(lower, dict)) return { to: null, why: 'known' }
-  const best = bestFix(lower, dict)
+  const best = bestFix(lower, dict, opts.before)
   if (!best) return { to: null, why: 'unsure' }
-  const { word, kind, count } = best
-  const swap = kind === 'swap'
+  const { word, count, cost, margin, ctx } = best
+  const swap = cost <= 0.61 && [...lower].sort().join('') === [...word].sort().join('')
   // A capitalized unknown word might be a name even at the start of a sentence.
   if (raw !== lower && !swap) return { to: null, why: 'name' }
-  if (!swap && kind !== 'double' && realish(lower, dict)) return { to: null, why: 'known' }
-  const fix = matchCase(raw, word)
-  if (count >= 500 && (swap || (lower.length >= 6 && (kind === 'missing' || kind === 'double')))) {
-    return { to: fix, why: 'fix' }
+  // Casual forms built from real words (laggy, vibey, yappin, tryhard) stay, unless the fix
+  // is that same word spelled the standard way (definitly → definitely, allready → already).
+  const casual = casualBase(lower, dict)
+  if (casual && !(cost <= 1.21 && count >= 100 && word.endsWith(casual.end) && word.startsWith(casual.stem.replace(/[ey]$/, '')))) {
+    return { to: null, why: 'known' }
   }
-  // A nearby key, a missing final character or a rarer word is only a hint.
-  return { to: null, suggestion: fix, why: 'unsure' }
+  const fix = matchCase(raw, word)
+  const len = lower.length
+  // Names hide behind two slips that look like typos: an extra last letter (mateo → mate) and
+  // one different vowel or sound-alike (draven → driven, jazmine → jasmine). On shorter words
+  // those are only ever a hint. So is a fix two or more slips away that lands on a rare word.
+  const dropsLast = word === lower.slice(0, -1)
+  const oneVowel =
+    word.length === len &&
+    [...word].filter((ch, i) => ch !== lower[i]).length === 1 &&
+    [...word].every((ch, i) => ch === lower[i] || (VOWEL.test(ch) && VOWEL.test(lower[i])) || alike(ch, lower[i]))
+  // Sure: one cheap slip on a short word, or a small slip for the word's length, a common
+  // result, and nothing else close. Anything less clear is only offered as a hint.
+  const firstOk = word[0] === lower[0] || (word[0] === lower[1] && word[1] === lower[0])
+  if (vowelless) {
+    return word.length === len && cost <= 0.51 && count >= 20000 && margin >= 0.7 && word[0] === lower[0] ? { to: fix, why: 'fix' } : { to: null, why: 'abbrev' }
+  }
+  const sure =
+    firstOk && !dropsLast && !(oneVowel && len < 8) && (cost <= 1.01 || count >= 2000) &&
+    (len === 4
+      ? (word.length === 4 && count >= 5000 && (swap ? margin >= 0.3 : cost <= 0.51 && margin >= 0.7)) ||
+        // One missing letter, when the sentence points at the word too (i thik → think).
+        (word.length === 5 && word[0] === lower[0] && cost <= (ctx > 0 ? 0.91 : 0.61) && count >= 20000 && margin >= 0.55)
+      : cost <= autoMax(len) && count >= (len >= 8 ? 100 : 150) && margin >= (len >= 6 ? 0.4 : 0.5))
+  if (sure) return { to: fix, why: 'fix' }
+  const nameLike = !firstOk || dropsLast || (oneVowel && len < 8)
+  if (!nameLike && margin >= 0.3 && len >= 5 && count >= 300 && cost <= autoMax(len) + 0.15) return { to: null, suggestion: fix, why: 'unsure' }
+  return { to: null, why: 'unsure' }
 }
 
 const isWord = (w: string, dict: Dict) => dict.count.has(w) || dict.known.has(w) || SLANG.has(w)
 
-// Slang is mostly real words with a casual ending: laggy, cringey, vibey, yappin, chillin, bruhh.
-function realish(w: string, dict: Dict) {
+// Slang is mostly real words with a casual ending (laggy, cringey, vibey, yappin, chillin) or two
+// real words run together (tryhard, playstation, snapchat). Returns the part a standard fix keeps.
+function casualBase(w: string, dict: Dict): { stem: string; end: string } | null {
   for (const end of ['in', 'ing', 'y', 'ey', 'ie', 'ies', 's', 'es', 'z', 'er', 'ers', 'ed', 'ly', 'h']) {
     if (!w.endsWith(end) || w.length - end.length < 3) continue
     const base = w.slice(0, -end.length)
-    if (isWord(base, dict) || isWord(base + 'e', dict)) return true
-    if (/(.)\1$/.test(base) && isWord(base.slice(0, -1), dict)) return true // lag+gy, yap+pin
+    if (isWord(base, dict)) return { stem: base, end }
+    if (isWord(base + 'e', dict)) return { stem: base, end }
+    if (/(.)\1$/.test(base) && isWord(base.slice(0, -1), dict)) return { stem: base.slice(0, -1), end } // lag+gy, yap+pin
   }
-  return false
+  for (let i = 3; i <= w.length - 3; i++) {
+    if ((dict.count.get(w.slice(0, i)) || 0) >= 50 && (dict.count.get(w.slice(i)) || 0) >= 50) return { stem: w[0], end: '' }
+  }
+  return null
 }
 
-// Two real words run together: tryhard, playstation, snapchat, yessir.
-function compound(w: string, dict: Dict) {
-  for (let i = 3; i <= w.length - 3; i++) if ((dict.count.get(w.slice(0, i)) || 0) >= 50 && (dict.count.get(w.slice(i)) || 0) >= 50) return true
-  return false
+// ---------------------------------------------------------------------------
+// Finding the word someone meant. Candidates come from a small index built once:
+// every common word and its one-letter-shorter forms (covers one or two slips), plus
+// a "how it sounds" key (covers speshal, rember, butiful). Each candidate is scored by
+// typing distance, where keyboard neighbours, swapped letters, doubled letters, skipped
+// vowels and sound-alikes cost less, and by how common the word is.
+// ---------------------------------------------------------------------------
+const SOUND_ALIKE = ['ckqs', 'sz', 'gj', 'mn', 'bp', 'dt', 'fv', 'iy', 'aeiouy']
+const alike = (a: string, b: string) => SOUND_ALIKE.some((g) => g.includes(a) && g.includes(b))
+
+function subCost(a: string, b: string) {
+  if (a === b) return 0
+  if (near(a, b)) return 0.5 // fat finger
+  if (VOWEL.test(a) && VOWEL.test(b)) return 0.6 // vowels get mixed up the most
+  if (alike(a, b)) return 0.6 // sounds alike
+  return 1
 }
 
-type Slip = 'swap' | 'double' | 'missing' | 'nearby' | 'vowel' | 'extra' | 'ending'
-interface Candidate { word: string; count: number; kind: Slip; score: number }
-
-// Probe one-edit spellings directly instead of comparing with thousands of
-// dictionary entries. Only generate changes a person could plausibly type.
-function bestFix(w: string, dict: Dict) {
-  const candidates = new Map<string, Candidate>()
-  const offer = (word: string, kind: Slip, weight: number) => {
-    const count = dict.count.get(word)
-    if (!count || count < 60) return
-    const score = weight + Math.log10(count) * 0.25
-    if ((candidates.get(word)?.score ?? -Infinity) < score) candidates.set(word, { word, count, kind, score })
-  }
-  for (let i = 0; i < w.length; i++) {
-    const before = w.slice(0, i)
-    const after = w.slice(i + 1)
-    const a = w[i]
-    if (after && a !== after[0]) offer(before + after[0] + a + after.slice(1), 'swap', 1.4)
-    if (!i) continue
-    if (after) {
-      if (a === w[i - 1]) offer(before + after, 'double', 1.1)
-      else offer(before + after, 'extra', 0.5)
+/** Typo distance: keyboard slips, swapped letters, doubled letters and sound-alikes cost less. */
+export function distance(s: string, t: string, max = Infinity): number {
+  const n = s.length
+  const m = t.length
+  if (Math.abs(n - m) * 0.4 > max + 0.01) return Infinity
+  let prev2 = new Array<number>(m + 1).fill(0)
+  let prev = new Array<number>(m + 1)
+  let cur = new Array<number>(m + 1)
+  for (let j = 0; j <= m; j++) prev[j] = j * 0.9
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i * 0.9
+    let best = cur[0]
+    for (let j = 1; j <= m; j++) {
+      const a = s[i - 1]
+      const b = t[j - 1]
+      // A doubled letter (repeating its neighbour) or a skipped vowel is a cheap slip.
+      const del = prev[j] + (i > 1 && s[i - 2] === a ? 0.4 : VOWEL.test(a) ? 0.6 : 0.9)
+      const ins = cur[j - 1] + (j > 1 && t[j - 2] === b ? 0.4 : VOWEL.test(b) ? 0.5 : 0.9)
+      let v = Math.min(del, ins, prev[j - 1] + subCost(a, b))
+      if (i > 1 && j > 1 && a === t[j - 2] && s[i - 2] === b && a !== b) v = Math.min(v, prev2[j - 2] + 0.6) // swapped
+      cur[j] = v
+      if (v < best) best = v
     }
-    for (const ch of POS.keys()) {
-      if (ch !== a && near(a, ch)) offer(before + ch + after, 'nearby', 0.7)
-      else if (ch !== a && VOWEL.test(a) && VOWEL.test(ch)) offer(before + ch + after, 'vowel', 0.5)
-      if (ch === a || ch === w[i - 1]) offer(before + ch + a + after, 'double', 1.1)
-      else offer(before + ch + a + after, 'missing', 1)
-    }
+    if (best > max + 0.61) return Infinity // a swap two rows later can still bring it back under
+    ;[prev2, prev, cur] = [prev, cur, prev2]
   }
-  for (const ch of POS.keys()) offer(w + ch, 'ending', 0.5)
-  const [first, second] = [...candidates.values()].sort((a, b) => b.score - a.score)
-  if (!first || (second && first.score - second.score < 0.35)) return null
-  return first
+  return prev[m]
 }
+
+/** A rough "how it sounds" key: first letter, then consonants, with sound-alikes merged. */
+export function sound(w: string) {
+  let s = w
+    .replace(/ph/g, 'f')
+    .replace(/ck|q/g, 'k')
+    .replace(/c(?=[eiy])/g, 's')
+    .replace(/c/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/z/g, 's')
+    .replace(/wh/g, 'w')
+    .replace(/gh/g, '')
+    .replace(/dg/g, 'j')
+  s = s[0] + s.slice(1).replace(/[aeiouyhw]/g, '')
+  return s.replace(/(.)\1+/g, '$1')
+}
+
+// How far a typo may be from what was meant: a hint up to maxFor, a fix up to autoMax.
+const maxFor = (len: number) => (len <= 4 ? 0.95 : len === 5 ? 1.2 : len === 6 ? 1.6 : len <= 8 ? 2.2 : 3.1)
+const autoMax = (len: number) => (len === 5 ? 0.9 : len === 6 ? 1.25 : len <= 8 ? 1.65 : 2.25)
+
+interface Index { byDelete: Map<string, string[]>; bySound: Map<string, string[]> }
+const indexes = new WeakMap<Dict, Index>()
+const deletes = (w: string) => { const out = new Set<string>(); for (let i = 0; i < w.length; i++) out.add(w.slice(0, i) + w.slice(i + 1)); return out }
+
+function indexFor(dict: Dict): Index {
+  let idx = indexes.get(dict)
+  if (idx) return idx
+  idx = { byDelete: new Map(), bySound: new Map() }
+  const add = (m: Map<string, string[]>, k: string, w: string) => { const l = m.get(k); if (l) l.push(w); else m.set(k, [w]) }
+  for (const [w, c] of dict.count) {
+    if (c < 40 || w.length < 3 || w.length > 18) continue
+    add(idx.byDelete, w, w)
+    for (const d of deletes(w)) add(idx.byDelete, d, w)
+    const s = sound(w)
+    if ((idx.bySound.get(s)?.length ?? 0) < 60) add(idx.bySound, s, w) // most common first
+  }
+  indexes.set(dict, idx)
+  return idx
+}
+
+interface Candidate { word: string; count: number; cost: number; ctx: number; score: number }
+
+function bestFix(w: string, dict: Dict, before = '') {
+  const idx = indexFor(dict)
+  const max = maxFor(w.length)
+  const keys = new Set([w, ...deletes(w)])
+  if (w.length >= 6) for (const d of [...keys]) for (const dd of deletes(d)) keys.add(dd)
+  const pool = new Set<string>()
+  for (const k of keys) for (const c of idx.byDelete.get(k) ?? []) pool.add(c)
+  for (const c of idx.bySound.get(sound(w)) ?? []) pool.add(c)
+  const prev = before.toLowerCase().match(/([a-z']+)\W*$/)?.[1] ?? ''
+  const found: Candidate[] = []
+  for (const c of pool) {
+    const count = dict.count.get(c) ?? 0
+    // People rarely miss the first key; swapping the first two letters (hte) is common.
+    const firstSlip = c[0] === w[0] || (c[0] === w[1] && c[1] === w[0]) ? 0 : near(c[0], w[0]) ? 0.4 : 1.2
+    const cost = distance(w, c, max) + firstSlip
+    if (cost > max + 0.01) continue
+    found.push({ word: c, count, cost, ctx: contextBoost(prev, c), score: -cost + 0.3 * Math.log10(count + 1) + contextBoost(prev, c) - (c === w.slice(0, -1) ? 0.25 : 0) })
+  }
+  found.sort((a, b) => b.score - a.score)
+  const [first, second] = found
+  if (!first) return null
+  return { ...first, margin: second ? first.score - second.score : 9 }
+}
+
+// A little sentence sense for picking between close candidates: words that almost always
+// follow the previous word (i → am/was/think, to → be/go, the → +noun not +verb).
+const AFTER: Record<string, string> = {
+  i: 'am was have had think know will would can could just really want dont did do love feel need mean like got thought guess',
+  to: 'be go do get see the make have take say tell talk know come find help eat sleep play',
+  you: 'are were have know can will think want need should could would see got look',
+  the: 'same best first last only other next way thing time game world people end',
+  a: 'lot little few bit good great new big long while',
+  of: 'the course them my your his her our their it this that',
+  it: 'is was will would does did has had',
+  we: 'are were have can will should could need',
+  they: 'are were have can will said want need',
+  so: 'much many good bad cute funny',
+  very: 'good much well nice',
+  thank: 'you',
+  in: 'the a my your his her',
+}
+const afterSets = new Map(Object.entries(AFTER).map(([k, v]) => [k, new Set(v.split(' '))]))
+// And words that never follow: the their, a your, i this, we the.
+const DETERMINER = new Set('the a an my your his her our their this these those'.split(' '))
+const SUBJECT = new Set('i you we they he she'.split(' '))
+const NOT_AFTER = /^(the|a|an|my|your|his|our|their|this|these|those|they|them|there|you|we|he|she|me|him|us|is)$/
+const contextBoost = (prev: string, cand: string) =>
+  afterSets.get(prev)?.has(cand) ? 0.6 : (DETERMINER.has(prev) || SUBJECT.has(prev)) && NOT_AFTER.test(cand) ? -0.6 : 0
 
 function matchCase(raw: string, fix: string) {
   return /^[A-Z]/.test(raw) ? fix[0].toUpperCase() + fix.slice(1) : fix

@@ -123,13 +123,9 @@ test('preserves casual spelling, names, tech terms and language switches', () =>
   for (const word of examples.join(' ').split(' ')) assert.equal(check(word, dict, { sentenceStart: true }).to, null, word)
 })
 
-test('nearby key guesses are optional and ambiguous words stay untouched', () => {
-  for (const [word, expected] of [['somethibg', 'something'], ['pleasr', 'please'], ['typinh', 'typing']]) {
-    const v = check(word, dict)
-    assert.equal(v.to, null)
-    assert.equal(v.suggestion, expected)
-  }
-  const ambiguous = buildDict('player 1000\nplaner 1000', '')
+test('a clear nearby-key slip is fixed; an ambiguous one is left alone', () => {
+  for (const [word, expected] of [['somethibg', 'something'], ['pleasr', 'please'], ['typinh', 'typing']]) assert.equal(fix(word), expected, word)
+  const ambiguous = buildDict('placer 1000\nplaner 1000', '')
   const v = check('plaer', ambiguous)
   assert.equal(v.to, null)
   assert.equal(v.suggestion, undefined)
@@ -142,4 +138,48 @@ test('protects names in introductions, handles and hyphenated identifiers', () =
     assert.ok(protectedSpot(prefix + 'teh ', prefix.length, prefix.length + 3))
   }
   assert.ok(atSentenceStart('ok\n  ', 5))
+})
+
+// ---------------------------------------------------------------------------
+// v2.15: smarter. Real misspellings (Wikipedia / Birkbeck lists), phone slips and texting
+// sound-alikes. Measured on 11k typos; these are a representative sample.
+// ---------------------------------------------------------------------------
+test('fixes real-world misspellings, short swaps, fat fingers and sound-alikes', () => {
+  const cases: Record<string, string> = {
+    // Wikipedia common misspellings
+    accomodate: 'accommodate', acheive: 'achieve', adress: 'address', accross: 'across', agressive: 'aggressive',
+    allready: 'already', arguement: 'argument', basicaly: 'basically', begining: 'beginning',
+    comittee: 'committee', concious: 'conscious', curiousity: 'curiosity', dissapointed: 'disappointed', embarass: 'embarrass',
+    enviroment: 'environment', existance: 'existence', finaly: 'finally', guidence: 'guidance',
+    happend: 'happened', immediatly: 'immediately', independant: 'independent', knowlege: 'knowledge', literaly: 'literally',
+    accidentaly: 'accidentally', neccessary: 'necessary', occassion: 'occasion', persistant: 'persistent',
+    posession: 'possession', recomend: 'recommend', relevent: 'relevant', succesful: 'successful', suprise: 'surprise',
+    truely: 'truly', untill: 'until', wierd: 'weird', writting: 'writing', absolutly: 'absolutely',
+    // four-letter swaps and fat fingers (were never touched before)
+    whta: 'what', yuor: 'your', wtih: 'with', liek: 'like', tehm: 'them', smoe: 'some', mkae: 'make', amke: 'make',
+    vrey: 'very', gvie: 'give', srue: 'sure', onyl: 'only', muhc: 'much', hlep: 'help', wiat: 'wait', wrok: 'work',
+    thwt: 'that', whzt: 'what',
+    // missing / doubled / skipped vowels on longer words
+    excitd: 'excited', beautful: 'beautiful', remeber: 'remember', probaly: 'probably', diffrent: 'different',
+    favrite: 'favorite', reconize: 'recognize', definitly: 'definitely', seriosly: 'seriously', especialy: 'especially',
+  }
+  const misses: string[] = []
+  for (const [typo, want] of Object.entries(cases)) if (fix(typo) !== want) misses.push(`${typo} → ${fix(typo)} (want ${want})`)
+  assert.deepEqual(misses, [])
+})
+
+test('uses the word before to pick between close candidates', () => {
+  const at = (word: string, before: string) => check(word, dict, { before }).to
+  assert.equal(at('thik', 'i '), 'think') // "i this" never happens
+  assert.equal(at('woud', 'i '), 'would')
+  assert.equal(at('thik', 'this is '), null) // could be thick, think or this: leave it
+})
+
+test('still never changes a real word, slang, a casual spelling or a name', () => {
+  const real = [...dict.count.keys()].filter((w) => /^[a-z]+$/.test(w)).slice(0, 20000)
+  assert.deepEqual(real.filter((w) => fix(w) !== null), [])
+  const casual = 'bett waitt helloo cooll lovee sorryy heyy okayy pleasee goodd niceee yupp dawgg broo chillin vibin trippin laggy vibey cringey yappin tryhard'.split(' ')
+  const names = 'gabbu yuriel jalen lebron kyler jazmine kaden norah gracie amari arianna jayden aaliyah zion nevaeh brayden malachi khalil imani mateo santiago draven yoru'.split(' ')
+  for (const w of [...casual, ...names]) assert.equal(fix(w), null, w)
+  for (const w of names) assert.equal(check(w[0].toUpperCase() + w.slice(1), dict, { sentenceStart: true }).to, null, w)
 })

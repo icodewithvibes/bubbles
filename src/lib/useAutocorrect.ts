@@ -141,7 +141,7 @@ export function useAutocorrect(ta: React.RefObject<HTMLTextAreaElement | null>, 
       const { start, word } = wordBefore(value, end)
       if (!word || /['’]/.test(word) || protectedSpot(value, start, end) || foreignContext(value.slice(0, start), dict, learned)) return value
       if (/\S/.test(value.slice(end + 1, end + 2) || '')) return value // typing in the middle of a word
-      const v = check(word, dict, { learned, sentenceStart: atSentenceStart(value, start) })
+      const v = check(word, dict, { learned, sentenceStart: atSentenceStart(value, start), before: value.slice(0, start) })
       if (!v.to || v.to === word) {
         if (v.suggestion && pos === value.length) {
           setFix({ start, from: word, to: v.suggestion, tail, value, suggested: true })

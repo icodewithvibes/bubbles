@@ -9,19 +9,22 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const subtlex = require('subtlex-word-frequencies/index.json')
-const scowl = (n) => require(`wordlist-english/english-words-${n}.json`)
+const scowl = (n, kind = 'english') => require(`wordlist-english/${kind}-words-${n}.json`)
 const alpha = /^[a-z]+$/
 
-// Words a fix may turn into: common, vetted, lowercase, 2+ letters.
-// Only words the list has in lowercase, so names (Theresa, Gabby) are never a fix.
-const vetted = new Set(['10', '20', '35', '40', '50'].flatMap(scowl).filter((w) => alpha.test(w)))
+// Words a fix may turn into: common, vetted, lowercase, 2+ letters, in American spelling
+// (favorite, color, realize). Only words the list has in lowercase, so names (Theresa, Gabby)
+// are never a fix; days, months and holidays are the exception (wensday → wednesday).
+const LEVELS = ['10', '20', '35', '40', '50']
+const CALENDAR = 'monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december christmas halloween thanksgiving easter'.split(' ')
+const vetted = new Set([...LEVELS.flatMap((n) => [...scowl(n), ...scowl(n, 'american')]).filter((w) => alpha.test(w)), ...CALENDAR])
 const counts = new Map()
 for (const { word, count } of subtlex) { const w = word.toLowerCase(); counts.set(w, (counts.get(w) || 0) + count) }
 const targets = [...counts].filter(([w, c]) => w.length >= 2 && vetted.has(w) && c >= 5).sort((a, b) => b[1] - a[1])
 const seen = new Set(targets.map(([w]) => w))
 // Everything else that is a real word: never corrected, never a target.
 const known = new Set()
-for (const n of ['10', '20', '35', '40', '50', '55', '60']) for (const w of scowl(n)) { const l = w.toLowerCase(); if (alpha.test(l) && !seen.has(l)) known.add(l) }
+for (const n of ['10', '20', '35', '40', '50', '55', '60']) for (const w of [...scowl(n), ...scowl(n, 'american'), ...scowl(n, 'british')]) { const l = w.toLowerCase(); if (alpha.test(l) && !seen.has(l)) known.add(l) }
 // Names and places from the biggest list too (people type names in lowercase all the time).
 for (const w of scowl('70')) if (/^[A-Z][a-z]+$/.test(w) && !seen.has(w.toLowerCase())) known.add(w.toLowerCase())
 for (const { word, count } of subtlex) { const l = word.toLowerCase(); if (count >= 2 && alpha.test(l) && !seen.has(l)) known.add(l) }

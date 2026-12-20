@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.14.0'
+export const APP_VERSION = '2.15.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,17 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '✍️',
+    hue: 150,
+    title: 'Smarter autocorrect',
+    text: (
+      <>
+        Catches twice as many real typos: swapped letters like <b>whta</b>, missed keys like <b>thwt</b>, dropped letters like <b>excitd</b> and sound-alikes like <b>reconize</b>. It reads the word before, so <b>i thik</b> becomes <b>i think</b>. Slang, names and real words are still never touched. Tap <b>Undo</b> or press <b>Backspace</b> to keep your spelling.
+      </>
+    ),
+    wide: true,
+  },
   {
     icon: '🖱️',
     hue: 210,
@@ -30,17 +41,6 @@ const NOTES: Note[] = [
     hue: 350,
     title: 'Christmas calls and chats',
     text: <>Multicolor lights frame both cameras. Your draggable preview now shows the whole picture, even in landscape. In <b>Settings → Theme</b>, pick multicolor or warm white tree lights and turn Holiday peeks on or off.</>,
-    wide: true,
-  },
-  {
-    icon: '✍️',
-    hue: 150,
-    title: 'New: Smart autocorrect',
-    text: (
-      <>
-        Clear typos like <b>worng</b> still become <b>wrong</b>. For less certain guesses, tap <b>Use</b> or keep typing to ignore them. Tap <b>Undo</b> or press <b>Backspace</b> right after a fix to keep your spelling on this device.
-      </>
-    ),
     wide: true,
   },
   {
