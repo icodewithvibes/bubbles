@@ -78,17 +78,6 @@
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(90deg, #020b2552, #020b2517 40% 65%, #020b2540);
 }
-.xm-landscape i {
-  position: absolute; width: 2.1cqw; height: 2.1cqw; margin: -1.05cqw;
-  background: radial-gradient(circle, #fff 0 3%, #ffeac8 5%, color-mix(in srgb, currentColor 68%, transparent) 16%, transparent 67%);
-  animation: xm-glint ease-in-out infinite;
-}
-.xm-landscape i:first-child { width: 6.5cqw; height: 6.5cqw; margin: -3.25cqw; }
-@keyframes xm-glint {
-  0%, 52%, 100% { opacity: .08; transform: scale(.7); }
-  25% { opacity: .95; transform: scale(1.15); }
-  75% { opacity: .44; transform: scale(.95); }
-}
 .xm-moonlight {
   position: absolute; inset: 0;
   background:
@@ -124,7 +113,6 @@
 @media (prefers-reduced-motion: reduce) {
   .xm-scene *, .forced, .forced * { animation: none !important; }
   .xm-peek, .forced-flakes { display: none; }
-  .xm-landscape i { opacity: .25; }
 }
 
 /* First visit */

@@ -4,21 +4,49 @@ const CACHE = 'bubbles-v2-3';
 // Vite fingerprints every asset, so only the entry page needs precaching; the rest is cached as it loads.
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-72.png'];
 
+const assets = new URL('assets/', self.registration.scope).href;
+const files = /* build files */ [];
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
-  self.skipWaiting();
+  // If the new shell can't be cached, leave the working offline version active.
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL);
+    await self.skipWaiting();
+  })());
 });
+
+async function pruneAssets() {
+  if (!files.length) return;
+  const cache = await caches.open(CACHE);
+  const page = await cache.match('./index.html');
+  const html = await page?.text();
+  // A CDN can briefly serve mixed versions. Wait for a matching shell.
+  if (!html || !files.some(name => /^index-.*\.js$/.test(name) && html.includes('assets/' + name))) return;
+  const manifest = './.cached-assets';
+  const previous = await cache.match(manifest);
+  const current = files.map(name => assets + name);
+  const keep = new Set(current);
+  // Give tabs finishing a call or upload one release to switch over.
+  if (previous) for (const url of await previous.json()) keep.add(url);
+  const stale = (await cache.keys()).filter(({ url }) => {
+    if (url.startsWith(assets)) return !keep.has(url);
+    return url.startsWith(self.registration.scope + '?') || url.startsWith(self.registration.scope + 'index.html?');
+  });
+  await Promise.all(stale.map(req => cache.delete(req)));
+  await cache.put(manifest, new Response(JSON.stringify(current)));
+}
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('bubbles-v2-') && k !== CACHE) await caches.delete(k);
     await self.clients.claim();
+    await pruneAssets().catch(() => {});
   })());
 });
 
 // Vite gives changed assets new URLs. Reuse those files immediately, but
 // revalidate the entry page and never store timestamped version polls.
-const assets = new URL('assets/', self.registration.scope).href;
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope) ||
@@ -34,7 +62,9 @@ self.addEventListener('fetch', (e) => {
     try {
       const res = await fetch(req, immutable ? {} : { cache: 'no-cache' });
       if (cache && res.ok && res.status === 200) {
-        save = cache.put(req, res.clone()).catch(() => {});
+        // A launch parameter doesn't need its own copy of the same HTML.
+        const key = req.mode === 'navigate' ? new URL(req.url.split('?')[0]) : req;
+        save = cache.put(key, res.clone()).catch(() => {});
       }
       return res;
     } catch (err) {

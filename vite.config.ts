@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
@@ -13,6 +13,14 @@ const versionFile = (): Plugin => ({
   apply: 'build',
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID, at: new Date().toISOString() }) })
+  },
+  // Include every fingerprinted file, including lazy themes and workers, so
+  // upgrades only evict files that no longer belong to the deployed app.
+  writeBundle({ dir }) {
+    if (!dir) return
+    const files = readdirSync(path.join(dir, 'assets')).sort()
+    const worker = readFileSync(path.resolve(__dirname, 'public/sw.js'), 'utf8')
+    writeFileSync(path.join(dir, 'sw.js'), worker.replace('/* build files */ []', JSON.stringify(files)))
   },
 })
 

@@ -23,8 +23,7 @@ async function forwardTo(m: Message, target: Chat) {
     await postMessage(target, { text: m.text, media })
     return
   }
-  const src = await loadChunked(get().msgChatId ?? '', m.id, media.mime)
-  const blob = await (await fetch(src)).blob()
+  const blob = await loadChunked(get().msgChatId ?? '', m.id, media.mime)
   if (media.kind === 'audio') {
     const url = await blobToDataUrl(blob)
     if (url.length > LIMITS.inline) throw new Error('That voice message is too long to forward')

@@ -6,7 +6,7 @@
 //  - Words you send twice, and everyone's names, are learned and left alone.
 //  - The dictionary loads in the background after the box is first used, so the app never waits.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { atSentenceStart, buildDict, check, foreignContext, protectedSpot, wordBefore, type Dict } from './autocorrect'
+import { atSentenceStart, prepareDict, check, foreignContext, protectedSpot, wordBefore, type Dict } from './autocorrect'
 
 const KEY = 'bubbles.autocorrect'
 const KEEP = 'bubbles.acKeep'
@@ -33,8 +33,8 @@ export const setAutocorrectOn = (on: boolean) => write(KEY, on)
 let dict: Dict | null = null
 let loading: Promise<void> | null = null
 const load = () =>
-  (loading ??= import('./autocorrect-words').then((m) => {
-    dict = buildDict(m.TARGETS, m.KNOWN)
+  (loading ??= import('./autocorrect-words').then(async (m) => {
+    dict = await prepareDict(m.TARGETS, m.KNOWN)
   }))
 
 const keep = new Set<string>(read<string[]>(KEEP, []))

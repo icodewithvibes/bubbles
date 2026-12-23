@@ -80,15 +80,49 @@ const colors = [
   [1218, 741, '#3590ff'], [1189, 725, '#ff499a'], [1148, 715, '#ffc023'],
 ]
 const lamps = [[543, 770], [797, 753], [1550, 619], [288, 695]]
-const lights = (bulbs: (string | number)[][]) => [[1075, 193], ...bulbs, ...lamps].map(([x, y, color], i) => (
-  <i key={x} style={{
-    left: `${Number(x) / 1672 * 100}%`, top: `${Number(y) / 941 * 100}%`,
-    color: String(color ?? '#ffb957'),
-    animationDelay: `${-i * 1.73}s`, animationDuration: `${3.4 + (i % 5) * .67}s`,
-  }} />
-))
+// Draw the glints on the existing snow canvas. This shares its frame cap,
+// reduced-motion and tab visibility handling instead of animating 23 layers.
+const glows = new Map<string, HTMLCanvasElement>()
+function glow(color: string) {
+  const cached = glows.get(color)
+  if (cached) return cached
+  const sprite = document.createElement('canvas')
+  sprite.width = sprite.height = 96
+  const ctx = sprite.getContext('2d')!
+  const g = ctx.createRadialGradient(48, 48, 0, 48, 48, 48)
+  g.addColorStop(0, '#fff')
+  g.addColorStop(.07, '#ffeac8')
+  g.addColorStop(.23, color + 'ad')
+  g.addColorStop(1, color + '00')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 96, 96)
+  glows.set(color, sprite)
+  return sprite
+}
+
+function lights(bulbs: (string | number)[][]) {
+  return [[1075, 193], ...bulbs, ...lamps].map(([x, y, color], i) => ({
+    x: Number(x), y: Number(y), color: String(color ?? '#ffb957'),
+    radius: i === 0 ? 52 : 17, period: 3.4 + (i % 5) * .67, offset: i * 1.73,
+  }))
+}
 const multiLights = lights(colors)
 const warmLights = lights(white)
+
+function drawLights(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, warm: boolean) {
+  // Match the uncropped .xm-landscape, including its portrait vertical offset.
+  const scale = Math.min(w / 1672, h / 941)
+  const left = (w - 1672 * scale) * .5
+  const top = (h - 941 * scale) * .65
+  for (const light of warm ? warmLights : multiLights) {
+    const phase = (t + light.offset) * 2 * Math.PI / light.period
+    const pulse = (.5 - .5 * Math.cos(phase * 2)) * (.7 + .3 * Math.sin(phase))
+    const r = light.radius * scale * (.7 + .45 * pulse)
+    ctx.globalAlpha = .08 + .87 * pulse
+    ctx.drawImage(glow(light.color), left + light.x * scale - r, top + light.y * scale - r, r * 2, r * 2)
+  }
+  ctx.globalAlpha = 1
+}
 
 export function ChristmasScene() {
   const warm = useLocal((s) => s.warmLights)
@@ -96,9 +130,10 @@ export function ChristmasScene() {
   const elapsed = useRef(0)
   return (
     <div className="xm-scene" style={{ backgroundImage: `url("${warm ? village : colorful}")` }}>
-      <div className="xm-landscape">{warm ? warmLights : multiLights}</div>
+      <div className="xm-landscape" />
       <div className="xm-moonlight" />
-      <SnowStorm density={.96} pile fps={60} sky={(ctx, w, h, dt) => {
+      <SnowStorm key={String(warm)} density={.96} pile fps={60} sky={(ctx, w, h, dt) => {
+        drawLights(ctx, w, h, elapsed.current, warm)
         if (!dt) return
         loadTeam()
         elapsed.current += dt

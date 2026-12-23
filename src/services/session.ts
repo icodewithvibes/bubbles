@@ -34,7 +34,7 @@ import {
 } from 'firebase/firestore'
 
 import { inCall, initCalls, stopCalls } from '@/kit/call.js'
-import { deleteChunks, isChunked } from '@/lib/chunks'
+import { clearMediaCache, deleteChunks, isChunked } from '@/lib/chunks'
 import { deleteMedia } from '@/lib/media'
 import * as N from '@/kit/notify.js'
 import { ms } from '@/kit/util.js'
@@ -284,6 +284,7 @@ function startApp() {
 }
 
 function teardown() {
+  clearMediaCache()
   pauseAllTracking()
   live.unsubs.forEach((u) => u())
   live.userUnsubs.forEach((u) => u())

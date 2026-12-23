@@ -116,40 +116,66 @@ export function UploadBar() {
 // ============================================================================
 const fmtDur = (s = 0) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-/**
- * The playable URL for a message's media. Storage/inline files are ready as-is;
- * Firestore-piece files are stitched on demand (`eager` loads them right away).
- */
+// The scroll container clips its children, so expand that container's bounds
+// (not the window) to start fetching a little before a message comes into view.
+const observers = new WeakMap<Element, IntersectionObserver>()
+const visibility = new WeakMap<Element, (near: boolean) => void>()
+function useNearMedia() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    const root = el?.closest('#msgs')
+    if (!el || !root || !window.IntersectionObserver) return setNear(true)
+    let observer = observers.get(root)
+    if (!observer) {
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting)
+      }, { root, rootMargin: '420px 0px' })
+      observers.set(root, observer)
+    }
+    visibility.set(el, setNear)
+    observer.observe(el)
+    return () => {
+      visibility.delete(el)
+      observer.unobserve(el)
+    }
+  }, [])
+  return { ref, near }
+}
+
 function useMediaUrl(m: Message, eager: boolean) {
   const media = m.media!
   const pending = media.url === PENDING
   const failed = media.url === FAILED
   const chunked = isChunked(media.url)
-  const ready = !pending && !failed && !chunked ? media.url : null
-  const [stitched, setStitched] = useState<string | null>(null)
+  const [stitched, setStitched] = useState<{ url: string; blob: Blob } | null>(null)
   const [loading, setLoading] = useState(false)
-  const url = ready ?? stitched
-  const load = async () => {
-    if (url) return url
-    if (!chunked) return null
+  const [retry, setRetry] = useState(0)
+  const chatId = get().msgChatId
+  useEffect(() => {
+    if (!eager || !chunked || !chatId) return
+    let active = true
+    let url: string | undefined
     setLoading(true)
-    try {
-      const u = await loadChunked(get().msgChatId ?? '', m.id, media.mime)
-      setStitched(u)
-      return u
-    } catch {
-      toast("Couldn't load that file", 'error')
-      return null
-    } finally {
+    loadChunked(chatId, m.id, media.mime).then((blob) => {
+      if (!active) return
+      url = URL.createObjectURL(blob)
+      setStitched({ url, blob })
+    }).catch(() => {
+      if (active && retry) toast("Couldn't load that file", 'error')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+      setStitched(null)
       setLoading(false)
     }
-  }
-  // Prefetch as soon as the upload finishes (media.url flips from "pending").
-  useEffect(() => {
-    if (eager && chunked && !stitched) void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eager, chunked, media.url])
-  return { url, load, loading, pending, failed }
+  }, [eager, chunked, chatId, m.id, media.mime, retry])
+  const url = pending || failed || !eager ? null : chunked ? stitched?.url : media.url
+  return { url, blob: stitched?.blob, retry: () => setRetry((n) => n + 1), loading, pending, failed }
 }
 
 function Sending() {
@@ -243,22 +269,18 @@ function AudioBubble({ m, fxClass }: { m: Message; fxClass: string }) {
   const dur = media.dur ?? 0
   const peaks = media.peaks?.length ? media.peaks : Array.from({ length: 40 }, () => 0.3)
   const transcript = m.transcript ?? localText
-  // Voice notes are small: fetch right away so play is instant.
-  const src = useMediaUrl(m, true)
+  const { ref, near } = useNearMedia()
+  const src = useMediaUrl(m, near || playing || t > 0 || busy)
   return (
-    <div className={`bubble audio-bubble ${fxClass}`}>
+    <div ref={ref} className={`bubble audio-bubble ${fxClass}`}>
       <div className="audio-row">
         <button
           className="audio-play"
           aria-label={src.pending ? 'Sending' : playing ? 'Pause' : 'Play'}
           disabled={src.loading || src.pending || src.failed}
-          onClick={async () => {
+          onClick={() => {
             const a = audio.current!
-            if (!src.url) {
-              const u = await src.load()
-              if (!u) return
-              a.src = u
-            }
+            if (!src.url) return src.retry()
             if (a.paused) void a.play()
             else a.pause()
           }}
@@ -310,9 +332,8 @@ function AudioBubble({ m, fxClass }: { m: Message; fxClass: string }) {
           onClick={async () => {
             setBusy(true)
             try {
-              const u = await src.load()
-              if (!u) return
-              const blob = await (await fetch(u)).blob()
+              if (!src.url) return src.retry()
+              const blob = src.blob ?? await (await fetch(src.url)).blob()
               setLocalText((await transcribe(blob)) || '(no speech detected)')
             } catch {
               toast("Couldn't transcribe that one", 'error')
@@ -329,16 +350,27 @@ function AudioBubble({ m, fxClass }: { m: Message; fxClass: string }) {
 }
 
 export function MediaContent({ m, fxClass }: { m: Message; fxClass: string }) {
+  if (m.media!.kind === 'audio') return <AudioBubble m={m} fxClass={fxClass} />
+  return <VisualMedia m={m} fxClass={fxClass} />
+}
+
+function VisualMedia({ m, fxClass }: { m: Message; fxClass: string }) {
   const media = m.media!
-  const [loaded, setLoaded] = useState(false)
-  // Photos and short videos prefetch the moment they're ready; long videos wait for a tap.
-  const src = useMediaUrl(m, media.kind === 'image' || media.size < 8 * 1024 * 1024)
+  const { ref, near } = useNearMedia()
   const [autoPlay, setAutoPlay] = useState(false)
-  const ratio = media.w && media.h ? `${media.w} / ${media.h}` : undefined
-  if (media.kind === 'audio') return <AudioBubble m={m} fxClass={fxClass} />
+  const [started, setStarted] = useState(false)
+  const image = media.kind === 'image'
+  const eager = near && (image || !isChunked(media.url) || media.size < 8 * 1024 * 1024)
+  const src = useMediaUrl(m, eager || autoPlay || started)
+  const ratio = media.w && media.h ? media.w / media.h : image ? 4 / 3 : 16 / 9
+  // Reserve the final dimensions even when the only image is a thumbnail.
+  const width = Math.min(320, media.w || 320, 420 * ratio)
   return (
     <>
-      <div className={`media-frame ${fxClass}`} style={{ aspectRatio: ratio, backgroundImage: !loaded && media.thumb ? `url("${media.thumb}")` : undefined }}>
+      <div ref={ref} className={`media-frame ${fxClass}`} style={{
+        aspectRatio: ratio, width: `min(${width}px, 62vw)`,
+        backgroundImage: media.thumb ? `url("${media.thumb}")` : undefined,
+      }}>
         {(src.pending || src.failed) && (
           <>
             {media.thumb && <img className="msg-img media-preview" src={media.thumb} alt={media.kind === 'image' ? 'Photo' : 'Video'} />}
@@ -346,15 +378,16 @@ export function MediaContent({ m, fxClass }: { m: Message; fxClass: string }) {
           </>
         )}
         {src.pending || src.failed ? null : media.kind === 'image' ? (
-          src.url && <img className="msg-img" src={src.url} alt="Photo" onLoad={() => setLoaded(true)} onClick={() => openLightbox(src.url!)} />
+          src.url ? <img className="msg-img" decoding="async" src={src.url} alt="Photo" onClick={() => openLightbox(src.blob ?? src.url!)} />
+            : eager && !src.loading && isChunked(media.url) && <button className="video-cover" onClick={src.retry}>Load photo</button>
         ) : src.url ? (
-          <video className="msg-video" src={src.url} poster={media.thumb} controls autoPlay={autoPlay} playsInline preload="metadata" onLoadedData={() => setLoaded(true)} />
+          <video className="msg-video" src={src.url} poster={media.thumb} controls autoPlay={autoPlay} playsInline preload="metadata" onPlay={() => setStarted(true)} />
         ) : (
           <button
             className="video-cover"
             onClick={() => {
               setAutoPlay(true)
-              void src.load()
+              if (!src.loading) src.retry()
             }}
             aria-label="Play video"
           >

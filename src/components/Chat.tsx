@@ -236,6 +236,7 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
   const bubbleFx = isBubbleEffect(m.effect) ? m.effect : undefined
   // Bubble effects play once per device, the first time the message shows up.
   const [play, setPlay] = useState(() => !!bubbleFx && bubbleFx !== 'invisible' && !fxSeen(m.id))
+  const [hovered, setHovered] = useState(false)
   const [revealed, setRevealed] = useState(false)
   useEffect(() => {
     if (!m.effect || m.pending) return
@@ -270,6 +271,8 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
       id={`m-${m.id}`}
       data-agent="message"
       data-mine={mine || undefined}
+      onPointerEnter={(e) => { if (e.pointerType !== 'touch') setHovered(true) }}
+      onPointerLeave={() => setHovered(false)}
       onContextMenu={(e) => {
         if ((e.target as Element).closest('a')) return
         e.preventDefault()
@@ -321,10 +324,10 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
           ) : m.game ? (
             <GameCard m={m} latest={!!gameLatest} />
           ) : m.sticker ? (
-            <img className={`sticker-img ${fxClass}`} src={stickerUrl(m.sticker)} alt="Sticker" draggable={false} />
+            <img className={`sticker-img ${fxClass}`} loading="lazy" decoding="async" src={stickerUrl(m.sticker)} alt="Sticker" draggable={false} />
           ) : m.image ? (
             <>
-              <img className="msg-img" src={m.image} alt={isGif(m.image) ? 'GIF' : 'Photo'} onClick={() => openLightbox(m.image!)} />
+              <img className="msg-img" decoding="async" src={m.image} alt={isGif(m.image) ? 'GIF' : 'Photo'} onClick={() => openLightbox(m.image!)} />
               {m.text && (
                 <div className="bubble">
                   <Rich text={m.text} />
@@ -350,22 +353,24 @@ const MessageRow = memo(function MessageRow({ m, mine, start, end, group, uid, g
               ))}
             </div>
           )}
-          <div className="msg-tools">
-            <button data-keep-pop title="React" data-agent="msg-react" onClick={(e) => openTapback(m, e.currentTarget.closest('.msg-content')!)}>
-              <Ic name="smile" />
-            </button>
-            <button title="Reply" data-agent="msg-reply" onClick={() => startReply(m)}>
-              <Ic name="reply" />
-            </button>
-            {mine && !m.image && !m.media && !m.sticker && !m.game && !m.location && (
-              <button title="Edit" data-agent="msg-edit" onClick={() => startEdit(m)}>
-                <Ic name="pencil" />
+          {hovered && (
+            <div className="msg-tools">
+              <button data-keep-pop title="React" data-agent="msg-react" onClick={(e) => openTapback(m, e.currentTarget.closest('.msg-content')!)}>
+                <Ic name="smile" />
               </button>
-            )}
-            <button data-keep-pop title="More" data-agent="msg-more" onClick={(e) => openMsgMenu(m, e.currentTarget)}>
-              <Ic name="more" />
-            </button>
-          </div>
+              <button title="Reply" data-agent="msg-reply" onClick={() => startReply(m)}>
+                <Ic name="reply" />
+              </button>
+              {mine && !m.image && !m.media && !m.sticker && !m.game && !m.location && (
+                <button title="Edit" data-agent="msg-edit" onClick={() => startEdit(m)}>
+                  <Ic name="pencil" />
+                </button>
+              )}
+              <button data-keep-pop title="More" data-agent="msg-more" onClick={(e) => openMsgMenu(m, e.currentTarget)}>
+                <Ic name="more" />
+              </button>
+            </div>
+          )}
         </div>
         {m.effect && (
           <div className="fx-tag">
@@ -781,7 +786,7 @@ function Composer({ c }: { c: Chat }) {
 
   useLayoutEffect(() => {
     const t = ta.current
-    if (!t) return
+    if (!t || CSS.supports('field-sizing', 'content')) return
     t.style.height = 'auto'
     t.style.height = `${Math.min(t.scrollHeight, 180)}px`
   }, [text])

@@ -6,6 +6,7 @@
 import { Bytes, collection, deleteDoc, doc, getDocs, orderBy, query, setDoc } from 'firebase/firestore'
 
 import { get } from '@/store'
+import { BlobCache } from './blobCache'
 import { db } from './firebase'
 import { useUploads } from './media'
 
@@ -51,28 +52,26 @@ function b64ToBytes(b64: string) {
   return out
 }
 
-// Assembled files, kept for the session so scrolling back doesn't re-download.
-const cache = new Map<string, Promise<string>>()
+const cache = new BlobCache(24 * 1024 * 1024)
+export const clearMediaCache = () => cache.clear()
 
-export function loadChunked(chatId: string, msgId: string, mime: string): Promise<string> {
-  const key = `${chatId}/${msgId}`
-  let p = cache.get(key)
-  if (!p) {
-    p = getDocs(query(chunksRef(chatId, msgId), orderBy('i'))).then((snap) => {
-      // Pieces are Bytes now; files sent by the first version stored base64 text.
-      const parts = snap.docs.map((d) => {
-        const v = d.data().d as Bytes | string
-        return typeof v === 'string' ? b64ToBytes(v) : v.toUint8Array()
-      })
-      return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime }))
+export function loadChunked(chatId: string, msgId: string, mime: string): Promise<Blob> {
+  return cache.load(`${chatId}/${msgId}`, async () => {
+    const snap = await getDocs(query(chunksRef(chatId, msgId), orderBy('i')))
+    // Offline queries can return a partial file. Don't cache a broken preview.
+    const docs = snap.docs
+    const expected = docs[0]?.get('n')
+    if (!docs.length || (expected != null && expected !== docs.length)) throw new Error('Incomplete file')
+    const parts = docs.map((d) => {
+      const v = d.data().d as Bytes | string
+      return typeof v === 'string' ? b64ToBytes(v) : v.toUint8Array()
     })
-    p.catch(() => cache.delete(key))
-    cache.set(key, p)
-  }
-  return p
+    return new Blob(parts as BlobPart[], { type: mime })
+  })
 }
 
 export async function deleteChunks(chatId: string, msgId: string) {
+  cache.drop(`${chatId}/${msgId}`)
   const snap = await getDocs(chunksRef(chatId, msgId)).catch(() => null)
   await Promise.all(snap?.docs.map((d) => deleteDoc(d.ref).catch(() => {})) ?? [])
 }

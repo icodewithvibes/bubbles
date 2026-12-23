@@ -123,14 +123,14 @@ interface StormOptions {
 }
 
 export function SnowStorm({ density = 1, pile = false, crystals = true, fps, sky }: StormOptions) {
+  // Fewer flakes on modest machines (most Chromebooks).
+  const weak = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
   const depth = useRef<Float32Array | undefined>(undefined)
   const ref = useCanvasLoop((ctx, size) => {
     const { w, h } = size()
     const dots = [1.2, 1.8, 2.6, 3.4].map(dotSprite)
     const xtals = !crystals ? [] : [0, 1, 2, 3].flatMap((v) => [7, 10, 14].map((r) => crystalSprite(r, v)))
     const bokeh = bokehSprite(60)
-    // Fewer flakes on modest machines (most Chromebooks).
-    const weak = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
     const n = Math.round(Math.min(weak ? 200 : 320, (w * h) / (weak ? 7000 : 5200)) * density)
     const make = (top: boolean, keep?: Flake['kind']): Flake => {
       const roll = keep === undefined ? Math.random() : [0.2, 0.7, 0.95, 0.99][keep]
@@ -272,6 +272,6 @@ export function SnowStorm({ density = 1, pile = false, crystals = true, fps, sky
         drawHeap()
       }
     }
-  }, { maxDpr: 1.25, fps })
+  }, { maxDpr: weak ? 1 : 1.25, fps: weak ? Math.min(fps ?? 30, 30) : fps })
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />
 }

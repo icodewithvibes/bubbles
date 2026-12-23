@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.16.0'
+export const APP_VERSION = '2.16.1'
 
 interface Note {
   icon: string
@@ -18,6 +18,13 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '⚡',
+    hue: 204,
+    title: 'Faster chats',
+    text: <>Autocorrect gets ready in the background. Photos load as you scroll, and Bubbles frees up memory when you leave a conversation.</>,
+    wide: true,
+  },
   {
     icon: '📍',
     hue: 10,
@@ -160,7 +167,7 @@ function WhatsNew() {
         </button>
         <span className="wn-badge">v{APP_VERSION}</span>
         <h2 className="wn-title">What's new in Bubbles</h2>
-        <p className="wn-sub">The biggest update yet, rebuilt from the ground up.</p>
+        <p className="wn-sub">Smoother typing and lighter conversations.</p>
       </div>
       <div className="wn-grid">
         {NOTES.map((n, i) => (
@@ -187,6 +194,6 @@ export function maybeShowPatchNotes() {
   } catch {
     /* private mode */
   }
-  if (!get().me || seen === APP_VERSION) return
+  if (!get().me || seen === APP_VERSION || seen === '2.16.0') return
   if (!get().modal) openPatchNotes()
 }

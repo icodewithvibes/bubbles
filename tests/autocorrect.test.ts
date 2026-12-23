@@ -1,7 +1,7 @@
 // Run: npm test. Cases come from the complaints people have about phone autocorrect.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDict, check, protectedSpot, atSentenceStart } from '../src/lib/autocorrect.ts'
+import { buildDict, prepareDict, check, protectedSpot, atSentenceStart } from '../src/lib/autocorrect.ts'
 import { TARGETS, KNOWN } from '../src/lib/autocorrect-words.ts'
 
 const dict = buildDict(TARGETS, KNOWN)
@@ -182,4 +182,11 @@ test('still never changes a real word, slang, a casual spelling or a name', () =
   const names = 'gabbu yuriel jalen lebron kyler jazmine kaden norah gracie amari arianna jayden aaliyah zion nevaeh brayden malachi khalil imani mateo santiago draven yoru'.split(' ')
   for (const w of [...casual, ...names]) assert.equal(fix(w), null, w)
   for (const w of names) assert.equal(check(w[0].toUpperCase() + w.slice(1), dict, { sentenceStart: true }).to, null, w)
+})
+
+test('background preparation produces the same fixes and protections', async () => {
+  const ready = await prepareDict(TARGETS, KNOWN)
+  for (const word of ['definitly', 'becuase', 'oblysusly', 'teh', 'hello', 'helloo', 'brb', 'whit', 'reconize']) {
+    assert.deepEqual(check(word, ready), check(word, dict), word)
+  }
 })

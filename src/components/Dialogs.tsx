@@ -335,10 +335,21 @@ export function openInstallHelp() {
   )
 }
 
-export function openLightbox(src: string) {
+function LightboxPhoto({ src }: { src: string | Blob }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (typeof src === 'string') return
+    const url = URL.createObjectURL(src)
+    ref.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [src])
+  return <img ref={ref} src={typeof src === 'string' ? src : undefined} alt="Photo" />
+}
+
+export function openLightbox(src: string | Blob) {
   openModal(
     <div className="modal lightbox" role="dialog" aria-modal="true">
-      <img src={src} alt="Photo" />
+      <LightboxPhoto src={src} />
       <button className="icon-btn lb-close" aria-label="Close" data-agent="modal-close" onClick={closeModal}>
         <Ic name="x" />
       </button>

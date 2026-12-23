@@ -3,15 +3,46 @@
 export interface Dict {
   count: Map<string, number>
   known: Set<string>
+  index: Index
 }
 
-export function buildDict(targets: string, known: string): Dict {
+function* dictionary(targets: string, known: string) {
+  let processed = 0
   const count = new Map<string, number>()
   for (const line of targets.split('\n')) {
     const sp = line.indexOf(' ')
     count.set(line.slice(0, sp), Number(line.slice(sp + 1)))
+    if (++processed % 512 === 0) yield
   }
-  return { count, known: new Set(known.split(' ')) }
+  const words = new Set<string>()
+  for (const word of known.split(' ')) {
+    words.add(word)
+    if (++processed % 512 === 0) yield
+  }
+  return { count, known: words, index: yield* buildIndex(count) }
+}
+
+export function buildDict(targets: string, known: string): Dict {
+  const work = dictionary(targets, known)
+  let step = work.next()
+  while (!step.done) step = work.next()
+  return step.value
+}
+
+// Build in small slices, never on the keystroke that needs the first fuzzy match.
+// Publish only a complete dictionary so a partial index can't change the winner.
+export async function prepareDict(targets: string, known: string): Promise<Dict> {
+  const work = dictionary(targets, known)
+  const tasks = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler
+  for (;;) {
+    const until = performance.now() + 4
+    do {
+      const step = work.next()
+      if (step.done) return step.value
+    } while (performance.now() < until)
+    if (tasks?.yield) await tasks.yield()
+    else await new Promise((resolve) => setTimeout(resolve, 0))
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -241,29 +272,27 @@ const maxFor = (len: number) => (len <= 4 ? 0.95 : len === 5 ? 1.2 : len === 6 ?
 const autoMax = (len: number) => (len === 5 ? 0.9 : len === 6 ? 1.25 : len <= 8 ? 1.65 : 2.25)
 
 interface Index { byDelete: Map<string, string[]>; bySound: Map<string, string[]> }
-const indexes = new WeakMap<Dict, Index>()
 const deletes = (w: string) => { const out = new Set<string>(); for (let i = 0; i < w.length; i++) out.add(w.slice(0, i) + w.slice(i + 1)); return out }
 
-function indexFor(dict: Dict): Index {
-  let idx = indexes.get(dict)
-  if (idx) return idx
-  idx = { byDelete: new Map(), bySound: new Map() }
+function* buildIndex(counts: Map<string, number>) {
+  const idx: Index = { byDelete: new Map(), bySound: new Map() }
+  let processed = 0
   const add = (m: Map<string, string[]>, k: string, w: string) => { const l = m.get(k); if (l) l.push(w); else m.set(k, [w]) }
-  for (const [w, c] of dict.count) {
+  for (const [w, c] of counts) {
+    if (++processed % 64 === 0) yield
     if (c < 40 || w.length < 3 || w.length > 18) continue
     add(idx.byDelete, w, w)
     for (const d of deletes(w)) add(idx.byDelete, d, w)
     const s = sound(w)
     if ((idx.bySound.get(s)?.length ?? 0) < 60) add(idx.bySound, s, w) // most common first
   }
-  indexes.set(dict, idx)
   return idx
 }
 
 interface Candidate { word: string; count: number; cost: number; ctx: number; score: number }
 
 function bestFix(w: string, dict: Dict, before = '') {
-  const idx = indexFor(dict)
+  const idx = dict.index
   const max = maxFor(w.length)
   const keys = new Set([w, ...deletes(w)])
   if (w.length >= 6) for (const d of [...keys]) for (const dd of deletes(d)) keys.add(dd)

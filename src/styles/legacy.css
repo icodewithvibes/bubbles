@@ -509,7 +509,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .comp-field:focus-within { border-color: var(--text-3); }
 .comp-field textarea {
   border: 0 !important; box-shadow: none !important; background: transparent !important; resize: none; padding: 7px 44px 7px 14px !important;
-  max-height: 180px; line-height: 1.35; display: block;
+  field-sizing: content; min-width: 0; max-height: 180px; line-height: 1.35; display: block;
 }
 .send-btn {
   position: absolute; right: 3px; bottom: 3px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff;
@@ -643,7 +643,7 @@ button.det-row:hover, label.det-row:hover { background: var(--hover); }
 .accents button.on { box-shadow: 0 0 0 2px var(--c); }
 .settings .btn-danger { align-self: flex-start; }
 
-.lightbox { width: auto; max-width: 92vw; background: transparent; box-shadow: none; position: relative; }
+.lightbox { width: auto; min-width: 56px; min-height: 56px; align-items: center; justify-content: center; max-width: 92vw; background: transparent; box-shadow: none; position: relative; }
 .lightbox img { max-width: 92vw; max-height: 88dvh; border-radius: 14px; }
 .lb-close { position: absolute; top: 8px; right: 8px; background: rgba(0, 0, 0, .5); color: #fff; }
 
