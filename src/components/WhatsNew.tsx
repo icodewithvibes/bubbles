@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.17.0'
+export const APP_VERSION = '2.18.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,13 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '🤫',
+    hue: 330,
+    title: 'The camera has secrets',
+    text: <>Some moves, and some words, make things happen in the camera. We're not saying which. Ho ho… never mind.</>,
+    wide: true,
+  },
   {
     icon: '⏱️',
     hue: 45,

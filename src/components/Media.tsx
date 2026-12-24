@@ -25,6 +25,8 @@ import { newMessageId, postMessage, setMedia, setTranscript } from '@/services/s
 import { closeModal, get, openModal, set, toast } from '@/store'
 import { openLightbox } from './Dialogs'
 import { Ic } from './ui'
+import type { CamFx } from '@/lib/camfx/camfx'
+import type { Effects } from '@/lib/camfx/effects'
 
 // ============================================================================
 // Sending
@@ -748,6 +750,34 @@ function CameraModal({ c }: { c: Chat }) {
     if (video.current && stream) video.current.srcObject = stream
   }, [stream, shot])
 
+  // Secret effects: the preview is a canvas the effects are drawn into, and photos and
+  // videos are taken from it. The plain <video> underneath only feeds it.
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const camfx = useRef<CamFx | null>(null)
+  const effects = useRef<Effects | undefined>(undefined)
+  const facingRef = useRef(facing)
+  facingRef.current = facing
+  useEffect(() => {
+    const v = video.current
+    const cv = canvas.current
+    if (!stream || shot || !v || !cv) return
+    // Loaded only when the camera opens, so chats never download any of it.
+    let fx: CamFx | null = null
+    let alive = true
+    void import('@/lib/camfx/camfx').then(({ CamFx }) => {
+      if (!alive) return
+      fx = new CamFx(v, cv, () => facingRef.current === 'user', effects.current)
+      effects.current = fx.fx
+      fx.listen(stream)
+      camfx.current = fx
+    })
+    return () => {
+      alive = false
+      fx?.stop()
+      if (camfx.current === fx) camfx.current = null
+    }
+  }, [stream, shot])
+
   useEffect(() => {
     if (!recStart) return
     const id = setInterval(() => {
@@ -769,15 +799,18 @@ function CameraModal({ c }: { c: Chat }) {
   const takePhoto = () => {
     const v = video.current
     if (!v) return
-    const cv = document.createElement('canvas')
-    cv.width = v.videoWidth
-    cv.height = v.videoHeight
-    const g = cv.getContext('2d')!
-    if (mirrored) {
-      g.translate(cv.width, 0)
-      g.scale(-1, 1)
+    let cv = camfx.current?.still()
+    if (!cv) {
+      cv = document.createElement('canvas')
+      cv.width = v.videoWidth
+      cv.height = v.videoHeight
+      const g = cv.getContext('2d')!
+      if (mirrored) {
+        g.translate(cv.width, 0)
+        g.scale(-1, 1)
+      }
+      g.drawImage(v, 0, 0)
     }
-    g.drawImage(v, 0, 0)
     cv.toBlob(
       (b) => {
         if (!b) return
@@ -819,11 +852,14 @@ function CameraModal({ c }: { c: Chat }) {
     if (recorder.current) return recorder.current.stop()
     if (!stream) return
     const mime = pickVideoMime()
-    const r = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined)
+    // Record the canvas (effects included) when the browser can; otherwise the plain camera.
+    const rec = camfx.current?.recordingStream(stream) ?? stream
+    const r = new MediaRecorder(rec, mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined)
     const parts: Blob[] = []
     r.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const began = Date.now()
     r.onstop = () => {
+      if (rec !== stream) rec.getVideoTracks().forEach((t) => t.stop())
       recorder.current = null
       setRecStart(null)
       const type = (r.mimeType || 'video/webm').split(';')[0]
@@ -851,7 +887,10 @@ function CameraModal({ c }: { c: Chat }) {
         ) : (
           // Keyed so React never reuses this element for the preview: a leftover
           // srcObject (the live camera) would override the recording's src.
-          <video key="live" ref={video} autoPlay playsInline muted className={`cam-view ${mirrored ? 'mirror' : ''}`} />
+          <>
+            <video key="live" ref={video} autoPlay playsInline muted className={`cam-view ${mirrored ? 'mirror' : ''}`} />
+            <canvas key="fx" ref={canvas} className="cam-view" />
+          </>
         )}
         <button className="icon-btn cam-close" onClick={closeModal} aria-label="Close camera">
           <Ic name="x" />
