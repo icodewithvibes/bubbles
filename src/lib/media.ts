@@ -158,20 +158,36 @@ export async function probeVideo(file: Blob) {
   }
 }
 
-/** Shrink huge photos (phone cameras make 10 MB+ files) without visible loss. */
+/** Shrink photos (phone cameras make 3-12 MB files) without visible loss, so they arrive fast. */
 export async function prepareImage(file: File): Promise<Blob> {
-  if (file.type === 'image/gif' || file.size < 4 * 1024 * 1024) return file
-  const url = URL.createObjectURL(file)
+  // PNGs are usually screenshots or have see-through parts, so only huge ones are changed.
+  if (file.type === 'image/gif' || file.size < (file.type === 'image/png' ? 4 : 0.7) * 1024 * 1024) return file
   try {
-    const im = await loadImage(url)
-    const s = Math.min(1, 3200 / Math.max(im.naturalWidth, im.naturalHeight))
-    const c = document.createElement('canvas')
-    c.width = Math.round(im.naturalWidth * s)
-    c.height = Math.round(im.naturalHeight * s)
-    c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height)
-    return await new Promise<Blob>((r) => c.toBlob((b) => r(b ?? file), 'image/jpeg', 0.9))
-  } finally {
-    URL.revokeObjectURL(url)
+    // Decodes away from the page (respecting the phone's rotation), so nothing freezes.
+    const im = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const s = Math.min(1, 2560 / Math.max(im.width, im.height))
+    const w = Math.round(im.width * s)
+    const h = Math.round(im.height * s)
+    const draw = (g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => {
+      g.imageSmoothingQuality = 'high'
+      g.drawImage(im, 0, 0, w, h)
+      im.close()
+    }
+    let out: Blob | null
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const c = new OffscreenCanvas(w, h)
+      draw(c.getContext('2d')!)
+      out = await c.convertToBlob({ type: 'image/jpeg', quality: 0.82 })
+    } else {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      draw(c.getContext('2d')!)
+      out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.82))
+    }
+    return out && out.size < file.size ? out : file
+  } catch {
+    return file // can't shrink it here: send it as it is
   }
 }
 

@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.19.1'
+export const APP_VERSION = '2.20.0'
 
 interface Note {
   icon: string
@@ -21,8 +21,8 @@ const NOTES: Note[] = [
   {
     icon: '🤫',
     hue: 330,
-    title: 'The camera’s secrets got better',
-    text: <>Some moves, and some words, make things happen in the camera. They all look new now, and they notice you better. We’re still not saying which. Ho ho… never mind.</>,
+    title: 'Smoother videos, faster sending',
+    text: <>Videos record smoothly again, and photos and videos send faster. The camera’s secret effects now have a <b>✨ switch</b>. It starts off, so turn it on to play. We’re still not saying which moves work.</>,
     wide: true,
   },
   {

@@ -53,12 +53,18 @@ async function uploadAny(c: Chat, id: string, blob: Blob, name: string, kind: Me
  * right away so it shows up for everyone immediately, then the full file
  * uploads in the background and the message is updated to point at it.
  */
-async function sendMediaNow(c: Chat, blob: Blob, name: string, base: Omit<Media, 'url' | 'path'>, extra: { text?: string; replyTo?: Message['replyTo'] | null } = {}) {
+async function sendMediaNow(c: Chat, blob: Blob, name: string, base: Omit<Media, 'url' | 'path'>, extra: { text?: string; replyTo?: Message['replyTo'] | null; onPosted?: () => void } = {}) {
   const id = newMessageId(c.id)
   const pending: Media = { ...base, url: PENDING, path: '' }
-  await postMessage(c, { id, text: extra.text ?? '', media: pending, replyTo: extra.replyTo ?? null })
+  // The message goes first in line; the file starts right behind it instead of waiting for
+  // the server to confirm the message.
+  const posted = postMessage(c, { id, text: extra.text ?? '', media: pending, replyTo: extra.replyTo ?? null })
+  const uploaded = uploadAny(c, id, blob, name, base.kind)
+  uploaded.catch(() => {}) // reported below
+  await posted
+  extra.onPosted?.()
   try {
-    const { url, path } = await uploadAny(c, id, blob, name, base.kind)
+    const { url, path } = await uploaded
     await setMedia(c.id, id, { ...pending, url, path })
   } catch (e) {
     await setMedia(c.id, id, { ...pending, url: FAILED }).catch(() => {})
@@ -67,7 +73,7 @@ async function sendMediaNow(c: Chat, blob: Blob, name: string, base: Omit<Media,
   return id
 }
 
-async function sendOne(c: Chat, file: File, caption: string, replyTo: Message['replyTo'] | null) {
+async function sendOne(c: Chat, file: File, caption: string, replyTo: Message['replyTo'] | null, onPosted: () => void) {
   const isVideo = file.type.startsWith('video/')
   const kind: Media['kind'] = isVideo ? 'video' : 'image'
   if (file.size > LIMITS[kind]) throw new Error(`That ${kind === 'video' ? 'video' : 'photo'} is over ${mb(LIMITS[kind])}.`)
@@ -75,7 +81,7 @@ async function sendOne(c: Chat, file: File, caption: string, replyTo: Message['r
     throw new Error(`Until Storage is turned on, ${isVideo ? 'videos' : 'photos'} can be up to ${mb(CHUNK_LIMITS[kind])}.`)
   const blob = isVideo ? file : await prepareImage(file)
   const info = isVideo ? await probeVideo(blob) : await probeImage(blob)
-  await sendMediaNow(c, blob, file.name, { kind, mime: blob.type, size: blob.size, ...info }, { text: caption, replyTo })
+  await sendMediaNow(c, blob, file.name, { kind, mime: blob.type, size: blob.size, ...info }, { text: caption, replyTo, onPosted })
 }
 
 /** Send photos and videos (picked, pasted, dropped or from the camera). */
@@ -83,14 +89,23 @@ export async function sendFiles(c: Chat, files: File[], caption = '') {
   const replyTo = get().replyTo
   set({ replyTo: null })
   let ok = true
+  // Messages post one after another so they stay in order, but their files upload together.
+  const uploads: Promise<void>[] = []
   for (const [i, f] of files.entries()) {
-    try {
-      await sendOne(c, f, i === files.length - 1 ? caption : '', i === 0 ? replyTo : null)
-    } catch (e) {
-      ok = false
-      toast((e as Error).message || "Couldn't send that file", 'error')
-    }
+    await new Promise<void>((next) => {
+      uploads.push(
+        sendOne(c, f, i === files.length - 1 ? caption : '', i === 0 ? replyTo : null, next)
+          .catch((e) => {
+            ok = false
+            toast((e as Error).message || "Couldn't send that file", 'error')
+          })
+          .finally(next),
+      )
+    })
+    // Three at a time, so ten videos don't all fight for the same connection.
+    if (uploads.length >= 3) await uploads[uploads.length - 3]
   }
+  await Promise.all(uploads)
   return ok
 }
 
@@ -591,7 +606,17 @@ export function MicButton({ c }: { c: Chat }) {
 // Camera
 // ============================================================================
 const pickVideoMime = () =>
-  ['video/mp4;codecs=avc1,mp4a', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
+  [
+    // H.264 first: most devices have a chip for it, and every phone can play it. VP9 is last
+    // because encoding it live is slow enough to drop frames.
+    'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+    'video/mp4;codecs=avc1.42E01F,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a',
+    'video/mp4;codecs=avc1.42E01F,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
+    'video/webm',
+  ].find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
 
 /** Review a recorded clip with sound before sending: play/pause, scrub, mute, replay. */
 function ClipPreview({ url, fallbackDur }: { url: string; fallbackDur: number }) {
@@ -706,6 +731,15 @@ function savedTimer(): CamTimer {
   }
 }
 
+const CAM_FX_KEY = 'bubbles.camFx'
+function savedCamFx() {
+  try {
+    return localStorage.getItem(CAM_FX_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 function CameraModal({ c }: { c: Chat }) {
   const video = useRef<HTMLVideoElement>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
@@ -732,7 +766,7 @@ function CameraModal({ c }: { c: Chat }) {
     let s: MediaStream | null = null
     let alive = true
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } }, audio: true })
+      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30 } }, audio: true })
       .then(async (st) => {
         if (!alive) return st.getTracks().forEach((t) => t.stop())
         s = st
@@ -750,8 +784,9 @@ function CameraModal({ c }: { c: Chat }) {
     if (video.current && stream) video.current.srcObject = stream
   }, [stream, shot])
 
-  // Secret effects: the preview is a canvas the effects are drawn into, and photos and
-  // videos are taken from it. The plain <video> underneath only feeds it.
+  // Secret effects, drawn on a canvas over the preview and into photos and videos. Off unless
+  // switched on: then nothing is tracked or loaded and videos record straight from the camera.
+  const [fxOn, setFxOn] = useState(savedCamFx)
   const canvas = useRef<HTMLCanvasElement>(null)
   const camfx = useRef<CamFx | null>(null)
   const effects = useRef<Effects | undefined>(undefined)
@@ -760,7 +795,7 @@ function CameraModal({ c }: { c: Chat }) {
   useEffect(() => {
     const v = video.current
     const cv = canvas.current
-    if (!stream || shot || !v || !cv) return
+    if (!fxOn || !stream || shot || !v || !cv) return
     // Loaded only when the camera opens, so chats never download any of it.
     let fx: CamFx | null = null
     let alive = true
@@ -776,7 +811,7 @@ function CameraModal({ c }: { c: Chat }) {
       fx?.stop()
       if (camfx.current === fx) camfx.current = null
     }
-  }, [stream, shot])
+  }, [stream, shot, fxOn])
 
   // In a dim room many webcams drop to ~10 pictures a second to gather more light. Nothing the
   // app does can speed that up, but a lamp can, so say so once.
@@ -857,6 +892,17 @@ function CameraModal({ c }: { c: Chat }) {
     }
   }
 
+  const toggleFx = () => {
+    const on = !fxOn
+    if (!on) effects.current = undefined // Santa leaves too
+    setFxOn(on)
+    try {
+      localStorage.setItem(CAM_FX_KEY, on ? '1' : '0')
+    } catch {
+      /* private mode */
+    }
+  }
+
   // The latest shoot function, for the countdown to call when it reaches zero.
   const shoot = useRef<() => void>(() => {})
   const onShutter = () => {
@@ -917,7 +963,7 @@ function CameraModal({ c }: { c: Chat }) {
           // srcObject (the live camera) would override the recording's src.
           <>
             <video key="live" ref={video} autoPlay playsInline muted className={`cam-view ${mirrored ? 'mirror' : ''}`} />
-            <canvas key="fx" ref={canvas} className="cam-view cam-fx" />
+            {fxOn && <canvas key="fx" ref={canvas} className="cam-view cam-fx" />}
           </>
         )}
         <button className="icon-btn cam-close" onClick={closeModal} aria-label="Close camera">
@@ -981,6 +1027,18 @@ function CameraModal({ c }: { c: Chat }) {
             >
               <Ic name="timer" />
               {timer ? <b>{timer}s</b> : null}
+            </button>
+            <button
+              className={`icon-btn cam-timer ${fxOn ? 'on' : ''}`}
+              title="Effects"
+              aria-label="Effects"
+              aria-pressed={fxOn}
+              data-agent="camera-effects"
+              disabled={!!recStart || count !== null}
+              onClick={toggleFx}
+            >
+              <span aria-hidden="true">✨</span>
+              <b>{fxOn ? 'On' : 'Off'}</b>
             </button>
             <button className="icon-btn cam-flip" title="Switch camera" disabled={cams < 2 || !!recStart || count !== null} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>
               ⟲

@@ -95,6 +95,11 @@ export class Effects {
   private last = 0
   private lastEmit = new Map<string, number>()
 
+  /** Is there anything to draw right now? */
+  get showing() {
+    return this.particles.length > 0 || this.held.length > 0 || this.streamers.length > 0 || (this.santaSince !== null && this.faces.length > 0)
+  }
+
   private every(key: string, ms: number, now: number) {
     if (now - (this.lastEmit.get(key) ?? 0) < ms) return false
     this.lastEmit.set(key, now)

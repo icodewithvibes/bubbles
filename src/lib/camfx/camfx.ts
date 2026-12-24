@@ -13,6 +13,9 @@ import type { FromWorker, ToWorker } from './tracker.worker'
 /** Width of the frames sent for tracking. Hands get more, since fingers are small. */
 const TRACK_W = { hands: 640, face: 384 }
 type Role = keyof typeof TRACK_W
+/** Tracking rests this many times as long as it worked, so drawing and recording get the
+ *  graphics chip too. While recording the trackers also take turns. */
+const REST = { preview: 0.3, recording: 2.5 }
 /** Longest side of recorded videos. */
 const REC_MAX = 1280
 
@@ -44,9 +47,9 @@ export class CamFx {
   private room = { at: 0, ctx: null as CanvasRenderingContext2D | null }
   private raf = 0
   private stopAudio = () => {}
-  private track: Record<Role, { busy: boolean; sentAt: number; frame: number }> = {
-    hands: { busy: false, sentAt: 0, frame: -1 },
-    face: { busy: false, sentAt: 0, frame: -1 },
+  private track: Record<Role, { busy: boolean; sentAt: number; frame: number; restUntil: number }> = {
+    hands: { busy: false, sentAt: 0, frame: -1, restUntil: 0 },
+    face: { busy: false, sentAt: 0, frame: -1, restUntil: 0 },
   }
   private debug?: (d: CamDebug) => void
   private alive = true
@@ -113,6 +116,9 @@ export class CamFx {
     // Webcams can be slower than the screen; never track the same picture twice.
     const picture = this.countsPictures ? this.pictures : v.currentTime
     if (t.busy || v.readyState < 2 || !v.videoWidth || picture === t.frame) return
+    const other = this.track[role === 'hands' ? 'face' : 'hands']
+    if (performance.now() < (this.rec ? Math.max(t.restUntil, other.restUntil) : t.restUntil)) return
+    if (this.rec && (other.busy || other.sentAt < t.sentAt)) return
     t.busy = true
     t.frame = picture
     try {
@@ -135,6 +141,7 @@ export class CamFx {
     }
     const now = performance.now()
     this.track[role].busy = false
+    this.track[role].restUntil = now + Math.min(400, (now - this.track[role].sentAt) * (this.rec ? REST.recording : REST.preview))
     if (!this.alive) return
     this.debug?.({ type: 'tracked', role, ms: now - this.track[role].sentAt, data: m })
     const flip = this.mirrored()
@@ -223,15 +230,24 @@ export class CamFx {
     const k = Math.min(1, REC_MAX / Math.max(v.videoWidth, v.videoHeight))
     cv.width = Math.round(v.videoWidth * k)
     cv.height = Math.round(v.videoHeight * k)
-    const ctx = cv.getContext('2d')!
+    const ctx = cv.getContext('2d', { alpha: false, willReadFrequently: !matchMedia('(pointer: coarse)').matches })!
     this.stopRecording()
+    // One drawing is one frame of the video. Draw when the camera has a new picture, or at a
+    // steady 30 a second while effects are moving; anything more only slows the recording down.
+    let picture = -1
+    let next = 0
     const draw = (now: number) => {
       if (!this.rec) return
       this.rec.raf = requestAnimationFrame(draw)
+      const latest = this.countsPictures ? this.pictures : v.currentTime
+      if (now < next - 4 || (latest === picture && !this.fx.showing)) return
+      next = Math.max(next + 1000 / 30, now)
+      picture = latest
       this.compose(ctx, cv.width, cv.height, now)
     }
+    this.compose(ctx, cv.width, cv.height, performance.now())
     this.rec = { canvas: cv, raf: requestAnimationFrame(draw) }
-    const out = cap.call(cv, 30)
+    const out = cap.call(cv)
     return new MediaStream([...out.getVideoTracks(), ...stream.getAudioTracks()])
   }
 
