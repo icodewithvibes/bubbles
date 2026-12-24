@@ -22,7 +22,13 @@ const thumbIn = [{ x: -0.3, y: -0.5 }, { x: -0.1, y: -0.7 }, { x: 0, y: -0.85 }]
 const kinds = (hs: Hand[]) => detectGestures(hs).map((g) => g.kind)
 
 test('one-hand secret gestures', () => {
-  assert.deepEqual(kinds([hand({ index: 'curl', middle: 'curl', ring: 'curl', pinky: 'curl' }, thumbUp)]), ['thumbsUp'])
+  const up = hand({ index: 'curl', middle: 'curl', ring: 'curl', pinky: 'curl' }, thumbUp)
+  assert.deepEqual(kinds([up]), ['thumbsUp'])
+  // Thumbs down: the same fist turned upside down.
+  assert.deepEqual(kinds([up.map((p) => ({ x: p.x, y: 1.6 - p.y }))]), ['thumbsDown'])
+  // Sideways fist (thumbs up the way people actually do it): fingers point across, thumb up.
+  const sideways = hand({ index: 'curl', middle: 'curl', ring: 'curl', pinky: 'curl' }, thumbUp).map((p) => ({ x: 0.5 + (p.y - 0.8), y: 0.8 - (p.x - 0.5) }))
+  assert.notDeepEqual(kinds([sideways]), ['thumbsDown'])
   const peace = hand({ index: 'up', middle: 'up', ring: 'curl', pinky: 'curl' }, thumbIn, undefined, 0.1, { 8: { x: -0.5, y: -1.8 }, 12: { x: 0.2, y: -1.8 } })
   assert.deepEqual(kinds([peace]), ['peace'])
   assert.deepEqual(kinds([hand({ index: 'up', middle: 'curl', ring: 'curl', pinky: 'up' }, thumbIn)]), ['rock'])
@@ -95,6 +101,10 @@ const gap = (ms = 160) => ({ ms, loud: false })
 
 test('hears "ho ho ho"', () => {
   assert.equal(hear([ho(), gap(), ho(), gap(), ho()]), 1)
+  // "Oh, ho ho ho": an extra sound in front still counts.
+  assert.equal(hear([{ ms: 150, loud: true, centroid: 900 }, gap(400), ho(), gap(), ho(), gap(), ho()]), 1)
+  // Quieter laptop mic
+  assert.equal(hear([{ ms: 220, loud: true, centroid: 1500 }, gap(200), { ms: 180, loud: true, centroid: 1700 }, gap(240), { ms: 260, loud: true, centroid: 1400 }]), 1)
   // Slower, deeper Santa
   assert.equal(hear([{ ms: 380, loud: true, centroid: 450 }, gap(300), { ms: 380, loud: true, centroid: 450 }, gap(300), { ms: 420, loud: true, centroid: 450 }]), 1)
 })
@@ -102,7 +112,7 @@ test('hears "ho ho ho"', () => {
 test('ignores things that are not "ho ho ho"', () => {
   assert.equal(hear([ho(), gap(), ho()]), 0) // only two
   assert.equal(hear([ho(2400), gap(), ho(2400), gap(), ho(2400)]), 0) // "ha ha ha" / claps: too bright
-  assert.equal(hear([ho(), gap(), ho(), gap(), ho(), gap(), ho(), gap(), ho()]), 0) // just talking
+  assert.equal(hear(Array.from({ length: 14 }, (_, i) => (i % 2 ? gap() : ho())).concat([ho()])), 0) // just talking
   assert.equal(hear([{ ms: 1200, loud: true }, gap(), ho(), gap(), ho()]), 0) // a long sound isn't a "ho"
-  assert.equal(hear([ho(), gap(100), ho(), gap(550), ho()]), 0) // uneven rhythm
+  assert.equal(hear([ho(), gap(60), ho(), gap(780), ho()]), 0) // uneven rhythm
 })

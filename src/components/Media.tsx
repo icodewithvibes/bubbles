@@ -859,7 +859,10 @@ function CameraModal({ c }: { c: Chat }) {
     r.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const began = Date.now()
     r.onstop = () => {
-      if (rec !== stream) rec.getVideoTracks().forEach((t) => t.stop())
+      if (rec !== stream) {
+        camfx.current?.stopRecording()
+        rec.getVideoTracks().forEach((t) => t.stop())
+      }
       recorder.current = null
       setRecStart(null)
       const type = (r.mimeType || 'video/webm').split(';')[0]
@@ -889,7 +892,7 @@ function CameraModal({ c }: { c: Chat }) {
           // srcObject (the live camera) would override the recording's src.
           <>
             <video key="live" ref={video} autoPlay playsInline muted className={`cam-view ${mirrored ? 'mirror' : ''}`} />
-            <canvas key="fx" ref={canvas} className="cam-view" />
+            <canvas key="fx" ref={canvas} className="cam-view cam-fx" />
           </>
         )}
         <button className="icon-btn cam-close" onClick={closeModal} aria-label="Close camera">

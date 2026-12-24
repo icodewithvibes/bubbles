@@ -1,10 +1,11 @@
 // Hears "ho ho ho" in the camera's microphone, on the phone itself (no speech service).
-// A "ho ho ho" is three short, loud, round-vowel bursts in a steady rhythm, then a pause:
-//   - each "ho" lasts 90..550 ms and the gaps between them 50..600 ms,
-//   - the three are about as loud as each other and evenly spaced,
-//   - "o" is a dark vowel, so most of its sound sits low (spectral centroid under ~1.6 kHz),
-//     which tells it apart from "ha ha ha" or claps,
-//   - then 300 ms of quiet, so it isn't just three syllables in the middle of a sentence.
+// A "ho ho ho" is three short round-vowel bursts in a roughly steady rhythm, then a pause:
+//   - each "ho" lasts 70..700 ms and the gaps between them 40..800 ms,
+//   - roughly as loud as each other and roughly evenly spaced,
+//   - "o" is a dark vowel, so most of its sound sits low (spectral centroid under ~2.2 kHz),
+//     which tells it apart from "ha ha ha", "hee hee" or claps,
+//   - then a short pause. A run of 3 to 5 bursts counts if any three in a row match
+//     ("oh, ho ho ho" works); a longer run is just talking.
 
 export interface AudioFrame {
   /** ms */
@@ -32,7 +33,7 @@ export class HoHoHoDetector {
   push(f: AudioFrame): boolean {
     // Background noise level, tracking down fast and up slowly.
     if (!this.inBurst) this.floor = f.rms < this.floor ? f.rms * 0.3 + this.floor * 0.7 : f.rms * 0.01 + this.floor * 0.99
-    const loud = f.rms > Math.max(this.floor * 3.5, 0.012)
+    const loud = f.rms > Math.max(this.floor * 2.5, 0.006)
     const b = this.inBurst
     if (loud) {
       if (!b) this.inBurst = { start: f.t, peak: f.rms, cSum: f.centroid, cN: 1, lastLoud: f.t }
@@ -53,13 +54,14 @@ export class HoHoHoDetector {
 
     if (this.inBurst || f.t < this.cooldownUntil || this.bursts.length < 3) return false
     const last = this.bursts[this.bursts.length - 1]
-    if (f.t - last.end < 300) return false // wait for the pause after it
-    const three = this.bursts.slice(-3)
-    const before = this.bursts[this.bursts.length - 4]
-    // Exactly three: the burst before them must be well separated.
-    if (before && three[0].start - before.end < 700) return this.reset(f.t, false)
-    if (!isHoHoHo(three)) return this.reset(f.t, false)
-    return this.reset(f.t, true)
+    if (f.t - last.end < 250) return false // wait for the pause after it
+    // The run: bursts that follow each other closely, ending with the last one.
+    let start = this.bursts.length - 1
+    while (start > 0 && this.bursts[start].start - this.bursts[start - 1].end < 800) start--
+    const run = this.bursts.slice(start)
+    if (run.length > 5) return this.reset(f.t, false)
+    for (let i = 0; i + 3 <= run.length; i++) if (isHoHoHo(run.slice(i, i + 3))) return this.reset(f.t, true)
+    return this.reset(f.t, false)
   }
 
   private reset(t: number, hit: boolean) {
@@ -73,18 +75,18 @@ export function isHoHoHo(b: Burst[]): boolean {
   if (b.length !== 3) return false
   for (const x of b) {
     const len = x.end - x.start
-    if (len < 90 || len > 550) return false
-    if (x.centroid > 1600) return false
+    if (len < 70 || len > 700) return false
+    if (x.centroid > 2200) return false
   }
   const gaps = [b[1].start - b[0].end, b[2].start - b[1].end]
-  if (gaps.some((g) => g < 50 || g > 600)) return false
-  // Steady rhythm: the two beats (start to start) within 45% of each other.
+  if (gaps.some((g) => g < 40 || g > 800)) return false
+  // Roughly steady rhythm: the two beats (start to start) within 60% of each other.
   const beat1 = b[1].start - b[0].start
   const beat2 = b[2].start - b[1].start
-  if (Math.abs(beat1 - beat2) > 0.45 * Math.max(beat1, beat2)) return false
-  // Similar loudness: none less than a third of the loudest.
+  if (Math.abs(beat1 - beat2) > 0.6 * Math.max(beat1, beat2)) return false
+  // Similar loudness: none less than a quarter of the loudest.
   const peaks = b.map((x) => x.peak)
-  if (Math.min(...peaks) < Math.max(...peaks) / 3) return false
+  if (Math.min(...peaks) < Math.max(...peaks) / 4) return false
   return true
 }
 

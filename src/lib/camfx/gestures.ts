@@ -6,6 +6,7 @@
 //   finger heart (thumb+index) -> a little heart above your fingers
 //   peace sign                 -> sparkles at your fingertips
 //   thumbs up                  -> confetti
+//   thumbs down                -> a little rain cloud over your hand
 //   rock on (index + pinky)    -> lightning sparks
 
 export interface Pt {
@@ -15,7 +16,7 @@ export interface Pt {
 }
 export type Hand = Pt[]
 
-export type GestureKind = 'heart' | 'fingerHeart' | 'peace' | 'thumbsUp' | 'rock'
+export type GestureKind = 'heart' | 'fingerHeart' | 'peace' | 'thumbsUp' | 'thumbsDown' | 'rock'
 export interface Gesture {
   kind: GestureKind
   /** Where it happened, 0..1 in the camera image. */
@@ -25,7 +26,7 @@ export interface Gesture {
   size: number
 }
 
-const W = 0, THUMB_MCP = 2, THUMB_IP = 3, THUMB = 4, INDEX_MCP = 5, INDEX_PIP = 6, INDEX = 8
+const W = 0, THUMB_MCP = 2, THUMB = 4, INDEX_MCP = 5, INDEX_PIP = 6, INDEX = 8
 const MIDDLE_MCP = 9, MIDDLE_PIP = 10, MIDDLE = 12, RING_PIP = 14, RING = 16, PINKY_MCP = 17, PINKY_PIP = 18, PINKY = 20
 
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -69,12 +70,19 @@ function oneHand(h: Hand): Gesture | null {
   const rgC = curled(h, RING, RING_PIP)
   const pkC = curled(h, PINKY, PINKY_PIP)
 
-  // Thumbs up: everything folded, thumb straight and pointing up, above the whole fist.
-  const thumbUp =
-    h[THUMB].y < h[THUMB_IP].y && h[THUMB_IP].y < h[THUMB_MCP].y && h[THUMB_MCP].y - h[THUMB].y > s * 0.5
-  const fistTop = Math.min(h[INDEX_PIP].y, h[MIDDLE_PIP].y, h[INDEX].y, h[MIDDLE].y)
-  if (thumbUp && !ix && mdC && rgC && pkC && h[THUMB].y < fistTop - s * 0.25)
-    return { kind: 'thumbsUp', x: h[THUMB].x, y: h[THUMB].y, size: s }
+  // Thumbs up / down: the four fingers folded into a fist (any way round) and the thumb
+  // sticking out of it, pointing within ~45° of straight up or straight down.
+  const ixC = curled(h, INDEX, INDEX_PIP)
+  if (ixC && mdC && rgC && pkC) {
+    const vx = h[THUMB].x - h[THUMB_MCP].x
+    const vy = h[THUMB].y - h[THUMB_MCP].y
+    const len = Math.hypot(vx, vy)
+    if (len > s * 0.45) {
+      const fist = [INDEX_PIP, MIDDLE_PIP, RING_PIP, PINKY_PIP, INDEX, MIDDLE, RING, PINKY].map((i) => h[i].y)
+      if (-vy / len > 0.7 && h[THUMB].y < Math.min(...fist) - s * 0.1) return { kind: 'thumbsUp', x: h[THUMB].x, y: h[THUMB].y, size: s }
+      if (vy / len > 0.7 && h[THUMB].y > Math.max(...fist) + s * 0.1) return { kind: 'thumbsDown', x: mid(h[INDEX_MCP], h[PINKY_MCP]).x, y: Math.min(...fist), size: s }
+    }
+  }
 
   // Peace: index and middle up and spread into a V, ring and pinky folded.
   if (ix && md && rgC && pkC && dist(h[INDEX], h[MIDDLE]) > s * 0.35) {
