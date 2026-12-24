@@ -468,9 +468,10 @@ const Rows = memo(function Rows({ chatId, group }: { chatId: string; group: bool
 function Typing({ c }: { c: Chat }) {
   useStore((s) => s.tick)
   const who = typers(c)
-  if (!who.length) return <div className="typing-row" />
+  if (!who.length) return null
+  const names = who.map(firstName).join(', ')
   return (
-    <div className="typing-row">
+    <div className="typing-row" role="status" aria-label={`${names} ${who.length === 1 ? 'is' : 'are'} typing`}>
       {c.type === 'group' && (
         <div className="msg-av">
           <UserAvatar uid={who[0]} size={28} />
@@ -481,7 +482,7 @@ function Typing({ c }: { c: Chat }) {
         <b />
         <b />
       </div>
-      {c.type === 'group' && <span className="typing-who">{who.map(firstName).join(', ')}</span>}
+      {c.type === 'group' && <span className="typing-who" title={names}>{names}</span>}
     </div>
   )
 }
@@ -494,6 +495,7 @@ function Messages({ c }: { c: Chat }) {
   const hasMore = useStore((s) => s.hasMore)
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const viewportHeight = useRef(0)
   const first = useRef(true)
   const older = useRef<{ h: number; top: number } | null>(null)
   const lastKey = useRef<string | undefined>(undefined)
@@ -513,6 +515,18 @@ function Messages({ c }: { c: Chat }) {
     if (el) el.scrollTop = el.scrollHeight
   }
 
+  // The typing row, multiline drafts and keyboard can all resize the viewport
+  // without changing msgs. Follow the bottom only if the reader was there.
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const observer = new ResizeObserver(() => {
+      viewportHeight.current = el.clientHeight
+      if (stick.current && !get().history && !older.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   // Screen effects play once per device, for the newest unseen one (like iMessage
   // when you open the conversation or it arrives while you're in it).
   useEffect(() => {
@@ -523,11 +537,12 @@ function Messages({ c }: { c: Chat }) {
     return () => clearTimeout(t)
   }, [msgs])
 
+  // ChatView is keyed by chat ID. Keep the first layout's scroll state when
+  // messages are already cached at mount time.
   useEffect(() => {
     setNearBottomProbe(() => near(250))
-    first.current = true
-    lastKey.current = undefined
-  }, [c.id, near])
+    return () => setNearBottomProbe(() => true)
+  }, [near])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -574,6 +589,9 @@ function Messages({ c }: { c: Chat }) {
         ref={ref}
         onScroll={() => {
           const el = ref.current!
+          // A scroll event can arrive before the resize observer when a keyboard
+          // opens. Don't mistake the smaller viewport for scrolling up.
+          if (stick.current && !history && el.clientHeight < viewportHeight.current) return
           stick.current = near()
           if (stick.current) {
             setJump(false)
@@ -614,8 +632,8 @@ function Messages({ c }: { c: Chat }) {
         <div className="msg-list">
           <Rows chatId={c.id} group={c.type === 'group'} />
         </div>
-        <Typing c={c} />
       </div>
+      <Typing c={c} />
       <TimeTravelOverlay c={c} show={scrolledUp || history} />
       {history ? (
         <button className="jump history-jump" onClick={() => backToLatest()}>
