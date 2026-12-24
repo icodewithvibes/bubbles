@@ -54,7 +54,7 @@ import {
 } from '@/lib/select'
 import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
 import { get, initialState, set, toast } from '@/store'
-import { updateMessages } from '@/lib/messageChanges'
+import { reuseUnchanged, updateMessages } from '@/lib/messageChanges'
 import { flushDrafts } from '@/lib/local'
 import { restoreSlowSignIn, signInRestored } from '@/lib/authRestore'
 import { pauseAllTracking, resumeTracking, stopTracking } from './location'
@@ -284,6 +284,7 @@ function startApp() {
 }
 
 function teardown() {
+  recentMsgs.clear()
   clearMediaCache()
   pauseAllTracking()
   live.unsubs.forEach((u) => u())
@@ -398,11 +399,22 @@ export function route() {
 // ============================================================================
 // Messages
 // ============================================================================
+// The newest messages of recently opened chats, so going back to one shows it instantly
+// instead of an empty screen while the database answers.
+const RECENT_CHATS = 8
+const recentMsgs = new Map<string, Message[]>()
+function rememberMessages(chatId: string, msgs: Message[]) {
+  recentMsgs.delete(chatId)
+  recentMsgs.set(chatId, msgs.filter((m) => !m.pending).slice(-50))
+  if (recentMsgs.size > RECENT_CHATS) recentMsgs.delete(recentMsgs.keys().next().value!)
+}
+
 function subscribeMessages(chatId: string) {
   if (get().msgChatId === chatId) return
   live.msgUnsub?.()
   live.msgLimit = 50
-  set({ msgChatId: chatId, msgs: [], hasMore: false, history: false, hasNewer: false, jumpTarget: null })
+  const cached = recentMsgs.get(chatId) ?? []
+  set({ msgChatId: chatId, msgs: cached, hasMore: cached.length >= 50, history: false, hasNewer: false, jumpTarget: null })
   listenMessages()
   listenWallpaper(chatId)
 }
@@ -516,12 +528,15 @@ function listenMessages() {
     { includeMetadataChanges: true },
     (snap) => {
       if (get().msgChatId !== id) return
+      // The first snapshot of a query is the whole list: keep the objects already on
+      // screen (from the last visit, or before "load older") for messages that didn't change.
       const msgs = current
         ? updateMessages(current, snap.docChanges({ includeMetadataChanges: true }), decode)
-        : snap.docs.map(decode).reverse()
+        : reuseUnchanged(get().history ? [] : get().msgs, snap.docs.map(decode).reverse())
       if (msgs !== current) {
         current = msgs
         set({ msgs, hasMore: snap.size >= live.msgLimit })
+        rememberMessages(id, msgs)
       }
       maybeMarkRead()
     },

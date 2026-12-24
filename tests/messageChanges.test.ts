@@ -31,3 +31,24 @@ test('moving window, server reordering and older inserts use sequential query in
   assert.equal(next[2], before[2])
   assert.deepEqual(before.map((m) => m.id), ['a', 'b', 'c'])
 })
+
+test('a fresh snapshot keeps unchanged message objects so their rows do not re-render', async () => {
+  const { reuseUnchanged } = await import('../src/lib/messageChanges.ts')
+  const ts = (ms: number) => ({ toMillis: () => ms })
+  const old = [
+    { id: 'a', senderId: 'me', text: 'hi', createdAt: ts(1), reactions: { x: '❤️' } },
+    { id: 'b', senderId: 'me', text: 'yo', createdAt: ts(2) },
+  ]
+  // Same content, brand-new objects (what Firestore gives on every query).
+  const same = old.map((m) => ({ ...m, createdAt: ts(m.createdAt.toMillis()), ...(m.reactions ? { reactions: { ...m.reactions } } : {}) }))
+  assert.equal(reuseUnchanged(old as never, same as never), old)
+  // One edited, one older message loaded above: only those are new objects.
+  const next = [{ id: 'z', senderId: 'me', text: 'older', createdAt: ts(0) }, same[0], { ...same[1], text: 'yo!' }]
+  const out = reuseUnchanged(old as never, next as never)
+  assert.equal(out[0], next[0])
+  assert.equal(out[1], old[0])
+  assert.notEqual(out[2], old[1])
+  // A reaction change counts as a change.
+  const reacted = [{ ...same[0], reactions: { x: '😂' } }, same[1]]
+  assert.notEqual(reuseUnchanged(old as never, reacted as never)[0], old[0])
+})

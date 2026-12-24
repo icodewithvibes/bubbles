@@ -138,6 +138,23 @@
 .cam-shutter.recording { border-radius: 16px; transform: scale(.85); }
 .cam-shutter:disabled { opacity: .4; }
 .cam-flip { color: #fff; font-size: 22px; width: 44px; height: 44px; }
+/* Self-timer: off / 3 s / 10 s, and the big countdown over the camera */
+.cam-timer { color: #fff; height: 44px; min-width: 44px; width: auto; padding: 0 10px; gap: 4px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.cam-timer svg { width: 20px; height: 20px; }
+.cam-timer b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cam-timer.on { background: rgba(255, 204, 0, .18); color: #ffcc00; }
+.cam-timer:disabled { opacity: .4; }
+.cam-count {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; border: 0; padding: 0;
+  background: rgba(0, 0, 0, .18); color: #fff; cursor: pointer;
+}
+.cam-count span {
+  font-size: min(34vw, 200px); font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, .5); animation: cam-tick 1s ease-out both;
+}
+@keyframes cam-tick { 0% { transform: scale(1.25); opacity: 0; } 18% { opacity: 1; } 100% { transform: scale(.9); opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .cam-count span { animation: none; } }
+.cam-shutter.counting { box-shadow: 0 0 0 4px rgba(255, 204, 0, .7); }
 .comp-camera svg { width: 19px; height: 19px; }
 
 /* v2.9.1: camera fits any screen. The stage gets a real height (never taller

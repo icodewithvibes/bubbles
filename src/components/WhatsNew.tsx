@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.16.2'
+export const APP_VERSION = '2.17.0'
 
 interface Note {
   icon: string
@@ -19,10 +19,25 @@ interface Note {
 
 const NOTES: Note[] = [
   {
+    icon: '⏱️',
+    hue: 45,
+    title: 'Camera self-timer',
+    text: (
+      <>
+        Tap the <b>timer</b> next to the shutter to pick 3 or 10 seconds, then prop your phone up and get in the shot. Works for photos and videos. Tap the countdown to cancel.
+      </>
+    ),
+    wide: true,
+  },
+  {
     icon: '⚡',
     hue: 204,
     title: 'Faster chats',
-    text: <>Autocorrect gets ready in the background. Photos load as you scroll, and Bubbles frees up memory when you leave a conversation.</>,
+    text: (
+      <>
+        Going back to a chat you just had open shows it instantly. Autocorrect gets ready in the background, photos load as you scroll, and only messages that actually changed get redrawn.
+      </>
+    ),
     wide: true,
   },
   {

@@ -692,6 +692,18 @@ function ClipPreview({ url, fallbackDur }: { url: string; fallbackDur: number })
   )
 }
 
+type CamTimer = 0 | 3 | 10
+const TIMERS: CamTimer[] = [0, 3, 10]
+const TIMER_KEY = 'bubbles.camTimer'
+function savedTimer(): CamTimer {
+  try {
+    const t = Number(localStorage.getItem(TIMER_KEY))
+    return t === 3 || t === 10 ? t : 0
+  } catch {
+    return 0
+  }
+}
+
 function CameraModal({ c }: { c: Chat }) {
   const video = useRef<HTMLVideoElement>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
@@ -703,6 +715,16 @@ function CameraModal({ c }: { c: Chat }) {
   const [now, setNow] = useState(Date.now())
   const [err, setErr] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
+  // Self-timer, so you can prop the phone up and get in the shot. Remembered between uses.
+  const [timer, setTimer] = useState<CamTimer>(savedTimer)
+  const [count, setCount] = useState<number | null>(null)
+  const countdown = useRef<ReturnType<typeof setInterval> | null>(null)
+  const stopCountdown = () => {
+    if (countdown.current) clearInterval(countdown.current)
+    countdown.current = null
+    setCount(null)
+  }
+  useEffect(() => stopCountdown, [])
 
   useEffect(() => {
     let s: MediaStream | null = null
@@ -767,6 +789,32 @@ function CameraModal({ c }: { c: Chat }) {
     )
   }
 
+  const nextTimer = () => {
+    const t = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length]
+    setTimer(t)
+    try {
+      localStorage.setItem(TIMER_KEY, String(t))
+    } catch {
+      /* private mode */
+    }
+  }
+
+  // The latest shoot function, for the countdown to call when it reaches zero.
+  const shoot = useRef<() => void>(() => {})
+  const onShutter = () => {
+    // Tapping again during the countdown cancels it; stopping a recording is always instant.
+    if (count !== null) return stopCountdown()
+    if (!timer || recorder.current) return shoot.current()
+    let left: number = timer
+    setCount(left)
+    countdown.current = setInterval(() => {
+      left -= 1
+      if (left > 0) return setCount(left)
+      stopCountdown()
+      shoot.current()
+    }, 1000)
+  }
+
   const toggleRecord = () => {
     if (recorder.current) return recorder.current.stop()
     if (!stream) return
@@ -787,6 +835,7 @@ function CameraModal({ c }: { c: Chat }) {
     recorder.current = r
     setRecStart(began)
   }
+  shoot.current = mode === 'photo' ? takePhoto : toggleRecord
 
   return (
     <div className="modal camera-modal" role="dialog" aria-modal="true">
@@ -808,6 +857,11 @@ function CameraModal({ c }: { c: Chat }) {
           <Ic name="x" />
         </button>
         {recStart && <span className="cam-rec">● {fmtDur((now - recStart) / 1000)}</span>}
+        {count !== null && (
+          <button className="cam-count" aria-label={`Taking in ${count} seconds. Tap to cancel.`} aria-live="assertive" onClick={stopCountdown}>
+            <span key={count}>{count}</span>
+          </button>
+        )}
       </div>
       <div className="cam-controls">
         {shot ? (
@@ -829,20 +883,34 @@ function CameraModal({ c }: { c: Chat }) {
         ) : (
           <>
             <div className="seg cam-mode">
-              <button className={mode === 'photo' ? 'on' : ''} disabled={!!recStart} onClick={() => setMode('photo')}>
+              <button className={mode === 'photo' ? 'on' : ''} disabled={!!recStart || count !== null} onClick={() => setMode('photo')}>
                 Photo
               </button>
-              <button className={mode === 'video' ? 'on' : ''} disabled={!!recStart} onClick={() => setMode('video')}>
+              <button className={mode === 'video' ? 'on' : ''} disabled={!!recStart || count !== null} onClick={() => setMode('video')}>
                 Video
               </button>
             </div>
             <button
-              className={`cam-shutter ${mode} ${recStart ? 'recording' : ''}`}
-              aria-label={mode === 'photo' ? 'Take photo' : recStart ? 'Stop recording' : 'Start recording'}
+              className={`cam-shutter ${mode} ${recStart ? 'recording' : ''} ${count !== null ? 'counting' : ''}`}
+              aria-label={
+                count !== null ? 'Cancel timer' : mode === 'photo' ? 'Take photo' : recStart ? 'Stop recording' : 'Start recording'
+              }
+              data-agent="camera-shutter"
               disabled={!stream}
-              onClick={mode === 'photo' ? takePhoto : toggleRecord}
+              onClick={onShutter}
             />
-            <button className="icon-btn cam-flip" title="Switch camera" disabled={cams < 2 || !!recStart} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>
+            <button
+              className={`icon-btn cam-timer ${timer ? 'on' : ''}`}
+              title="Self-timer"
+              aria-label={timer ? `Self-timer: ${timer} seconds. Tap to change.` : 'Self-timer: off. Tap to change.'}
+              data-agent="camera-timer"
+              disabled={!!recStart || count !== null}
+              onClick={nextTimer}
+            >
+              <Ic name="timer" />
+              {timer ? <b>{timer}s</b> : null}
+            </button>
+            <button className="icon-btn cam-flip" title="Switch camera" disabled={cams < 2 || !!recStart || count !== null} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>
               ⟲
             </button>
           </>
