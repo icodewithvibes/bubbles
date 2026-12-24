@@ -31,9 +31,12 @@ export class HoHoHoDetector {
 
   /** Feed one frame (~every 20 ms). Returns true once, right after a "ho ho ho". */
   push(f: AudioFrame): boolean {
-    // Background noise level, tracking down fast and up slowly.
-    if (!this.inBurst) this.floor = f.rms < this.floor ? f.rms * 0.3 + this.floor * 0.7 : f.rms * 0.01 + this.floor * 0.99
-    const loud = f.rms > Math.max(this.floor * 2.5, 0.006)
+    // Background noise level: drops fast, rises slowly (even during a burst, so steady noise
+    // like a fan or music can't pass for one endless "ho").
+    const up = this.inBurst ? 0.004 : 0.01
+    this.floor = f.rms < this.floor ? f.rms * 0.3 + this.floor * 0.7 : f.rms * up + this.floor * (1 - up)
+    // Said quickly, the "h" only dips the voice instead of silencing it, so also split there.
+    const loud = f.rms > Math.max(this.floor * 2.5, 0.006, (this.inBurst?.peak ?? 0) * 0.35)
     const b = this.inBurst
     if (loud) {
       if (!b) this.inBurst = { start: f.t, peak: f.rms, cSum: f.centroid, cN: 1, lastLoud: f.t }
@@ -43,8 +46,8 @@ export class HoHoHoDetector {
         b.cN++
         b.lastLoud = f.t
       }
-    } else if (b && f.t - b.lastLoud > 45) {
-      // A burst ends after ~45 ms of quiet (short dips inside a word don't split it).
+    } else if (b && f.t - b.lastLoud > 35) {
+      // A burst ends after ~40 ms of quiet (short dips inside a word don't split it).
       this.bursts.push({ start: b.start, end: b.lastLoud, peak: b.peak, centroid: b.cSum / b.cN })
       this.inBurst = null
       if (this.bursts.length > 6) this.bursts.shift()
@@ -80,10 +83,13 @@ export function isHoHoHo(b: Burst[]): boolean {
   }
   const gaps = [b[1].start - b[0].end, b[2].start - b[1].end]
   if (gaps.some((g) => g < 40 || g > 800)) return false
-  // Roughly steady rhythm: the two beats (start to start) within 60% of each other.
+  // Roughly steady rhythm: the two beats (start to start) within half of each other.
   const beat1 = b[1].start - b[0].start
   const beat2 = b[2].start - b[1].start
-  if (Math.abs(beat1 - beat2) > 0.6 * Math.max(beat1, beat2)) return false
+  if (Math.abs(beat1 - beat2) > 0.5 * Math.max(beat1, beat2)) return false
+  // Similar lengths: talking mixes long words with short ones.
+  const lens = b.map((x) => x.end - x.start)
+  if (Math.max(...lens) > Math.min(...lens) * 3.3) return false
   // Similar loudness: none less than a quarter of the loudest.
   const peaks = b.map((x) => x.peak)
   if (Math.min(...peaks) < Math.max(...peaks) / 4) return false
@@ -91,7 +97,7 @@ export function isHoHoHo(b: Burst[]): boolean {
 }
 
 /** Reads the microphone track and calls `onHoHoHo` when someone says it. Returns a stop function. */
-export function listenForHoHoHo(stream: MediaStream, onHoHoHo: () => void): () => void {
+export function listenForHoHoHo(stream: MediaStream, onHoHoHo: () => void, onFrame?: (f: AudioFrame) => void): () => void {
   const track = stream.getAudioTracks()[0]
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!track || !AC) return () => {}
@@ -127,7 +133,9 @@ export function listenForHoHoHo(stream: MediaStream, onHoHoHo: () => void): () =
       num += p * i * hz
       den += p
     }
-    if (det.push({ t: performance.now(), rms, centroid: den ? num / den : 0 })) onHoHoHo()
+    const frame = { t: performance.now(), rms, centroid: den ? num / den : 0 }
+    onFrame?.(frame)
+    if (det.push(frame)) onHoHoHo()
   }, 20)
   return () => {
     clearInterval(id)

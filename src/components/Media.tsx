@@ -778,6 +778,31 @@ function CameraModal({ c }: { c: Chat }) {
     }
   }, [stream, shot])
 
+  // In a dim room many webcams drop to ~10 pictures a second to gather more light. Nothing the
+  // app does can speed that up, but a lamp can, so say so once.
+  const [dim, setDim] = useState(false)
+  useEffect(() => {
+    const v = video.current
+    if (!stream || shot || !v?.requestVideoFrameCallback) return
+    let n = 0
+    let id = 0
+    const count = () => {
+      n++
+      id = v.requestVideoFrameCallback(count)
+    }
+    const start = setTimeout(() => (id = v.requestVideoFrameCallback(count)), 2500)
+    const check = setTimeout(() => {
+      v.cancelVideoFrameCallback(id)
+      setDim(n > 0 && n < 39) // under 13 a second for 3 seconds
+    }, 5500)
+    const hide = setTimeout(() => setDim(false), 11500)
+    return () => {
+      for (const t of [start, check, hide]) clearTimeout(t)
+      v.cancelVideoFrameCallback(id)
+      setDim(false)
+    }
+  }, [stream, shot])
+
   useEffect(() => {
     if (!recStart) return
     const id = setInterval(() => {
@@ -898,6 +923,11 @@ function CameraModal({ c }: { c: Chat }) {
         <button className="icon-btn cam-close" onClick={closeModal} aria-label="Close camera">
           <Ic name="x" />
         </button>
+        {dim && !recStart && count === null && (
+          <span className="cam-tip" role="status">
+            It’s a bit dark. More light makes the video smoother.
+          </span>
+        )}
         {recStart && <span className="cam-rec">● {fmtDur((now - recStart) / 1000)}</span>}
         {count !== null && (
           <button className="cam-count" aria-label={`Taking in ${count} seconds. Tap to cancel.`} aria-live="assertive" onClick={stopCountdown}>

@@ -3,49 +3,69 @@
 //   - hand and face tracking runs in a background worker on small frames, one at a time,
 //   - a transparent canvas over the video draws only the effects (pre-painted artwork),
 //   - photos and videos combine camera + effects only when you actually take them.
-import { Effects, type Face } from './effects'
-import { detectGestures, GestureGate } from './gestures'
-import { listenForHoHoHo } from './hohoho'
+import { Effects } from './effects'
+import { FaceMoves } from './faceMoves'
+import { detectGestures, dropDoubles, GestureGate, type Hand, type Pt } from './gestures'
+import { listenForHoHoHo, type AudioFrame } from './hohoho'
 import { warmUpSprites } from './sprites'
 import type { FromWorker, ToWorker } from './tracker.worker'
 
-/** Width of the frames sent for tracking. Small is fast and plenty for hands and faces. */
-const TRACK_W = 384
+/** Width of the frames sent for tracking. Hands get more, since fingers are small. */
+const TRACK_W = { hands: 640, face: 384 }
+type Role = keyof typeof TRACK_W
 /** Longest side of recorded videos. */
 const REC_MAX = 1280
 
-let worker: Worker | null = null
-function getWorker() {
-  worker ??= new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module' })
-  return worker
+/** One worker per tracker, kept between camera openings (the models are slow to load). */
+let workers: Record<Role, Worker> | null = null
+function getWorkers() {
+  workers ??= {
+    hands: new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module', name: 'hands' }),
+    face: new Worker(new URL('./tracker.worker.ts', import.meta.url), { type: 'module', name: 'face' }),
+  }
+  return workers
 }
+
+/** What the tracker sees, for the webcam tester (camlab.html). */
+export type CamDebug = { type: 'tracked'; role: Role; ms: number; data: FromWorker } | { type: 'audio'; frame: AudioFrame } | { type: 'fired'; kind: string }
 
 export class CamFx {
   readonly fx: Effects
   private video: HTMLVideoElement
   private canvas: HTMLCanvasElement
   private mirrored: () => boolean
-  private gate = new GestureGate(3)
+  private gate = new GestureGate()
+  private faceMoves = new FaceMoves()
+  private hands: Hand[] = []
+  private handsAt = 0
+  /** Pictures the camera has delivered so far (or a clock, in browsers that can't say). */
+  private pictures = 0
+  private countsPictures = false
+  private room = { at: 0, ctx: null as CanvasRenderingContext2D | null }
   private raf = 0
   private stopAudio = () => {}
-  private busy = false
-  private turn = 0
-  private sentAt = 0
-  /** Dev-only numbers for checking speed: tracking passes done and their average time. */
-  readonly stats = { passes: 0, totalMs: 0, maxMs: 0 }
+  private track: Record<Role, { busy: boolean; sentAt: number; frame: number }> = {
+    hands: { busy: false, sentAt: 0, frame: -1 },
+    face: { busy: false, sentAt: 0, frame: -1 },
+  }
+  private debug?: (d: CamDebug) => void
   private alive = true
   private rec: { canvas: HTMLCanvasElement; raf: number } | null = null
-  private onMessage = (e: MessageEvent<FromWorker>) => this.receive(e.data)
+  private onHands = (e: MessageEvent<FromWorker>) => this.receive('hands', e.data)
+  private onFace = (e: MessageEvent<FromWorker>) => this.receive('face', e.data)
 
   /** Pass the previous one's effects to keep them (Santa stays on after a retake). */
-  constructor(video: HTMLVideoElement, canvas: HTMLCanvasElement, mirrored: () => boolean, fx = new Effects()) {
+  constructor(video: HTMLVideoElement, canvas: HTMLCanvasElement, mirrored: () => boolean, fx = new Effects(), debug?: (d: CamDebug) => void) {
     this.video = video
     this.canvas = canvas
     this.mirrored = mirrored
     this.fx = fx
-    getWorker().addEventListener('message', this.onMessage)
+    this.debug = debug
+    if (debug) fx.onFire = (kind) => debug({ type: 'fired', kind })
+    getWorkers().hands.addEventListener('message', this.onHands)
+    getWorkers().face.addEventListener('message', this.onFace)
     this.raf = requestAnimationFrame(this.frame)
-    if (import.meta.env.DEV) (window as unknown as { __camfx?: CamFx }).__camfx = this
+    this.countPictures()
     // Paint the artwork while the camera warms up, so the first effect doesn't stutter.
     const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300))
     idle(() => this.alive && warmUpSprites())
@@ -54,48 +74,85 @@ export class CamFx {
   /** Call whenever the camera stream changes (first open, switching cameras). */
   listen(stream: MediaStream) {
     this.stopAudio()
-    this.stopAudio = listenForHoHoHo(stream, () => this.fx.santa(performance.now()))
+    this.stopAudio = listenForHoHoHo(stream, () => this.fx.santa(performance.now()), this.debug && ((frame) => this.debug?.({ type: 'audio', frame })))
   }
 
-  // ---- tracking (one frame in flight at a time; the worker sets the pace) ----
-  private async send() {
+  private countPictures() {
     const v = this.video
-    if (this.busy || v.readyState < 2 || !v.videoWidth) return
-    this.busy = true
+    if (!v.requestVideoFrameCallback) return
+    this.countsPictures = true
+    const next = () => {
+      this.pictures++
+      if (this.alive) v.requestVideoFrameCallback(next)
+    }
+    v.requestVideoFrameCallback(next)
+  }
+
+  /** The room's light, a couple of times a second, so Santa's beard isn't glowing in the dark. */
+  private lookAtRoom(now: number) {
+    if (this.fx.santaSince === null || now - this.room.at < 500) return
+    this.room.at = now
+    if (!this.room.ctx) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 8
+      this.room.ctx = c.getContext('2d', { willReadFrequently: true })
+    }
+    const g = this.room.ctx
+    if (!g) return
+    g.drawImage(this.video, 0, 0, 8, 8)
+    const px = g.getImageData(0, 0, 8, 8).data
+    const sum = [0, 0, 0]
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += px[i + k]
+    this.fx.setRoom(sum.map((x) => x / 64 / 255) as [number, number, number])
+  }
+
+  // ---- tracking (each worker gets the newest camera frame as soon as it's free) ----
+  private async send(role: Role) {
+    const v = this.video
+    const t = this.track[role]
+    // Webcams can be slower than the screen; never track the same picture twice.
+    const picture = this.countsPictures ? this.pictures : v.currentTime
+    if (t.busy || v.readyState < 2 || !v.videoWidth || picture === t.frame) return
+    t.busy = true
+    t.frame = picture
     try {
-      const h = Math.round((TRACK_W * v.videoHeight) / v.videoWidth)
-      const bitmap = await createImageBitmap(v, { resizeWidth: TRACK_W, resizeHeight: h, resizeQuality: 'low' })
+      const w = Math.min(TRACK_W[role], v.videoWidth)
+      const h = Math.round((w * v.videoHeight) / v.videoWidth)
+      const bitmap = await createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
       if (!this.alive) return bitmap.close()
-      // Hands and face take turns. Once Santa is on, the face goes twice as often so the hat keeps up.
-      const n = this.turn++
-      const santa = this.fx.santaSince !== null
-      const face = santa ? n % 3 !== 0 : n % 2 === 1
-      const msg: ToWorker = { type: 'frame', bitmap, t: performance.now(), hands: !face, face }
-      this.sentAt = performance.now()
-      getWorker().postMessage(msg, [bitmap])
+      t.sentAt = performance.now()
+      const msg: ToWorker = { bitmap, t: t.sentAt }
+      getWorkers()[role].postMessage(msg, [bitmap])
     } catch {
-      this.busy = false
+      t.busy = false
     }
   }
 
-  private receive(m: FromWorker) {
-    if (m.type !== 'result') return
-    this.busy = false
-    if (!this.alive) return
-    const now = performance.now()
-    const took = now - this.sentAt
-    this.stats.passes++
-    this.stats.totalMs += took
-    this.stats.maxMs = Math.max(this.stats.maxMs, took)
-    const flip = this.mirrored()
-    const fix = (p: { x: number; y: number }) => (flip ? { x: 1 - p.x, y: p.y } : p)
-    if (m.hands) {
-      const { started, held } = this.gate.update(detectGestures(m.hands.map((h) => h.map(fix))))
-      this.fx.onGestures(started, held, now)
+  private receive(role: Role, m: FromWorker) {
+    if (m.type === 'ready' || m.type === 'failed') {
+      if (m.type === 'failed') console.warn(`camera effects: ${role} tracking unavailable`, m.error)
+      return this.debug?.({ type: 'tracked', role, ms: 0, data: m })
     }
-    if (m.faces) {
-      const faces: Face[] = m.faces.map((f) => ({ pts: f.pts.map(fix), pucker: f.pucker, jaw: f.jaw }))
-      this.fx.onFaces(faces, now)
+    const now = performance.now()
+    this.track[role].busy = false
+    if (!this.alive) return
+    this.debug?.({ type: 'tracked', role, ms: now - this.track[role].sentAt, data: m })
+    const flip = this.mirrored()
+    const fix = (p: Pt) => (flip ? { ...p, x: 1 - p.x } : p)
+    // Measure in square units: the picture is wider than tall, so raw 0..1 distances are stretched.
+    const aspect = this.video.videoWidth / this.video.videoHeight || 1
+    if (m.type === 'hands') {
+      const hands = dropDoubles(m.hands.map((h) => ({ ...h, pts: h.pts.map(fix).map((p) => ({ x: p.x * aspect, y: p.y })) })))
+      this.hands = hands.map((h) => h.pts)
+      this.handsAt = now
+      const back = (p: Pt) => ({ x: p.x / aspect, y: p.y })
+      const found = detectGestures(hands).map((g) => ({ ...g, ...back(g), tips: g.tips?.map(back), size: g.size / Math.min(1, aspect) }))
+      const { started, held } = this.gate.update(found, now)
+      this.fx.onGestures(started, held, now)
+    } else if (m.type === 'face') {
+      const faces = m.faces.map((f) => ({ ...f, pts: f.pts.map(fix) }))
+      this.fx.onFaces(faces.map((f) => f.pts), now)
+      if (faces[0]) this.fx.onFaceMoves(this.faceMoves.update(faces[0], aspect, now - this.handsAt < 400 ? this.hands : [], now), now)
     }
   }
 
@@ -103,9 +160,11 @@ export class CamFx {
   private frame = (now: number) => {
     if (!this.alive) return
     this.raf = requestAnimationFrame(this.frame)
-    void this.send()
+    void this.send('hands')
+    void this.send('face')
     const v = this.video
     if (!v.videoWidth) return
+    this.lookAtRoom(now)
     this.fx.update(now, v.videoWidth / v.videoHeight)
     // Match the overlay to how the video is shown (object-fit: cover crops it).
     const cw = this.canvas.clientWidth
@@ -186,6 +245,7 @@ export class CamFx {
     cancelAnimationFrame(this.raf)
     this.stopRecording()
     this.stopAudio()
-    worker?.removeEventListener('message', this.onMessage)
+    workers?.hands.removeEventListener('message', this.onHands)
+    workers?.face.removeEventListener('message', this.onFace)
   }
 }

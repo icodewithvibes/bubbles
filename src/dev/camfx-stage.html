@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Plays the camera effects over still photos, so they can be looked at without a camera. Dev server only. -->
+<meta charset="utf-8" /><title>Camera effects stage</title>
+<style>body{margin:0;background:#111}canvas{display:block;width:100vw}</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import { Effects } from '/src/lib/camfx/effects.ts'
+import { warmUpSprites } from '/src/lib/camfx/sprites.ts'
+warmUpSprites()
+const c = document.getElementById('c'), ctx = c.getContext('2d')
+window.fx = new Effects(); window.bg = null; window.cost = []
+// `script(now)` runs before each frame; steps are a steady 1/60 s so any moment can be replayed.
+window.play = (from, to, script = () => {}) => { for (let t = from; t <= to; t += 1000 / 60) { script(t); fx.update(t, 16 / 9) } const t0 = performance.now(); ctx.fillStyle = '#4a4440'; ctx.fillRect(0, 0, 1280, 720); if (bg) ctx.drawImage(bg, 0, 0, 1280, 720); fx.draw(ctx, 1280, 720, to); ctx.getImageData(0, 0, 1, 1); window.cost.push(Math.round((performance.now() - t0) * 10) / 10) }
+window.shots = []
+window.keep = () => { const n = document.createElement('canvas'); n.width = 640; n.height = 360; n.getContext('2d').drawImage(c, 0, 0, 640, 360); shots.push(n) }
+window.sheet = () => { const k = Math.ceil(shots.length / 2); c.width = 1280; c.height = 360 * k; shots.forEach((s, i) => ctx.drawImage(s, (i % 2) * 640, Math.floor(i / 2) * 360)) }
+window.ready2 = true
+</script>
