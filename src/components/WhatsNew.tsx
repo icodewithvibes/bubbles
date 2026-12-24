@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.19.0'
+export const APP_VERSION = '2.19.1'
 
 interface Note {
   icon: string

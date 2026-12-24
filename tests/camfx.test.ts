@@ -194,3 +194,20 @@ test('ignores things that are not "ho ho ho"', () => {
   assert.equal(hear([{ ms: 1200, loud: true }, gap(), ho(), gap(), ho()]), 0) // a long sound isn't a "ho"
   assert.equal(hear([ho(), gap(60), ho(), gap(780), ho()]), 0) // uneven rhythm
 })
+
+test('a fast "hohoho" that never goes quiet counts; run-together talking does not', () => {
+  // [ms, loudness, tone] swells with dips between them, shaped like a real recording.
+  const say = (parts: [number, number, number][]) => {
+    const d = new HoHoHoDetector()
+    let t = 0
+    let hit = false
+    const feed = (rms: number, centroid: number) => { hit = d.push({ t: (t += 20), rms, centroid }) || hit }
+    for (let i = 0; i < 25; i++) feed(0.001, 900)
+    for (const [ms, peak, tone] of parts) for (let k = 0; k < ms; k += 20) feed(peak * (0.25 + 0.75 * Math.sin((Math.PI * (k + 10)) / ms)), tone)
+    for (let i = 0; i < 25; i++) feed(0.001, 900)
+    return hit
+  }
+  assert.equal(say([[180, 0.6, 430], [180, 0.52, 360], [380, 0.39, 395]]), true)
+  assert.equal(say([[260, 0.1, 500], [280, 0.11, 510], [260, 0.12, 890]]), false)
+  assert.equal(say([[260, 0.1, 710], [260, 0.13, 625], [240, 0.15, 630]]), false)
+})

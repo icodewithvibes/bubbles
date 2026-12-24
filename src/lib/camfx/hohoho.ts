@@ -1,6 +1,6 @@
 // Hears "ho ho ho" in the camera's microphone, on the phone itself (no speech service).
 // A "ho ho ho" is three short round-vowel bursts in a roughly steady rhythm, then a pause:
-//   - each "ho" lasts 70..700 ms and the gaps between them 40..800 ms,
+//   - each "ho" lasts 70..700 ms with at most 800 ms between them (none if said fast),
 //   - roughly as loud as each other and roughly evenly spaced,
 //   - "o" is a dark vowel, so most of its sound sits low (spectral centroid under ~2.2 kHz),
 //     which tells it apart from "ha ha ha", "hee hee" or claps,
@@ -25,7 +25,7 @@ interface Burst {
 
 export class HoHoHoDetector {
   private floor = 0.004
-  private inBurst: { start: number; peak: number; cSum: number; cN: number; lastLoud: number } | null = null
+  private inBurst: { start: number; peak: number; cSum: number; cN: number; lastLoud: number; dip: number; dipAt: number } | null = null
   private bursts: Burst[] = []
   private cooldownUntil = 0
 
@@ -39,9 +39,23 @@ export class HoHoHoDetector {
     const loud = f.rms > Math.max(this.floor * 2.5, 0.006, (this.inBurst?.peak ?? 0) * 0.35)
     const b = this.inBurst
     if (loud) {
-      if (!b) this.inBurst = { start: f.t, peak: f.rms, cSum: f.centroid, cN: 1, lastLoud: f.t }
+      if (!b) this.inBurst = { start: f.t, peak: f.rms, cSum: f.centroid, cN: 1, lastLoud: f.t, dip: f.rms, dipAt: f.t }
       else {
-        b.peak = Math.max(b.peak, f.rms)
+        // Said fast, "hohoho" never goes quiet: it swells three times. A clear dip and rise
+        // starts a new "ho".
+        if (f.rms > b.dip * 1.7 && b.dip < b.peak * 0.55 && b.dipAt - b.start >= 70) {
+          this.bursts.push({ start: b.start, end: b.dipAt, peak: b.peak, centroid: b.cSum / b.cN })
+          if (this.bursts.length > 6) this.bursts.shift()
+          this.inBurst = { start: b.dipAt, peak: f.rms, cSum: f.centroid, cN: 1, lastLoud: f.t, dip: f.rms, dipAt: f.t }
+          return false
+        }
+        if (f.rms >= b.peak) {
+          b.peak = b.dip = f.rms
+          b.dipAt = f.t
+        } else if (f.rms < b.dip) {
+          b.dip = f.rms
+          b.dipAt = f.t
+        }
         b.cSum += f.centroid
         b.cN++
         b.lastLoud = f.t
@@ -63,6 +77,9 @@ export class HoHoHoDetector {
     while (start > 0 && this.bursts[start].start - this.bursts[start - 1].end < 800) start--
     const run = this.bursts.slice(start)
     if (run.length > 5) return this.reset(f.t, false)
+    // Run-together ones only count on their own: inside a longer stretch it's just talking.
+    const fast = run.some((x, i) => i > 0 && x.start - run[i - 1].end < 40)
+    if (fast && run.length > 3) return this.reset(f.t, false)
     for (let i = 0; i + 3 <= run.length; i++) if (isHoHoHo(run.slice(i, i + 3))) return this.reset(f.t, true)
     return this.reset(f.t, false)
   }
@@ -82,14 +99,21 @@ export function isHoHoHo(b: Burst[]): boolean {
     if (x.centroid > 2200) return false
   }
   const gaps = [b[1].start - b[0].end, b[2].start - b[1].end]
-  if (gaps.some((g) => g < 40 || g > 800)) return false
+  if (gaps.some((g) => g > 800)) return false
   // Roughly steady rhythm: the two beats (start to start) within half of each other.
   const beat1 = b[1].start - b[0].start
   const beat2 = b[2].start - b[1].start
+  if (Math.min(beat1, beat2) < 110) return false
   if (Math.abs(beat1 - beat2) > 0.5 * Math.max(beat1, beat2)) return false
   // Similar lengths: talking mixes long words with short ones.
   const lens = b.map((x) => x.end - x.start)
-  if (Math.max(...lens) > Math.min(...lens) * 3.3) return false
+  if (Math.max(...lens) > Math.min(...lens) * 3.7) return false
+  // Run together, it has to be the same deep vowel three times: talking swells like that too,
+  // but changes vowels as it goes.
+  if (gaps.some((g) => g < 40)) {
+    const tones = b.map((x) => x.centroid)
+    if (Math.max(...tones) > Math.min(...tones) * 1.4 || (tones[0] + tones[1] + tones[2]) / 3 > 600) return false
+  }
   // Similar loudness: none less than a quarter of the loudest.
   const peaks = b.map((x) => x.peak)
   if (Math.min(...peaks) < Math.max(...peaks) / 4) return false
