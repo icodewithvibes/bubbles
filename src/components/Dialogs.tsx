@@ -567,7 +567,7 @@ function Settings() {
           <h3>Theme</h3>
           {appTheme === 'christmas' && <ChristmasOptions />}
           <div className="theme-grid">
-            {THEMES.map((t) => (
+            {THEMES.filter((t) => !t.hidden).map((t) => (
               <button key={t.id} className={`theme-card ${appTheme === t.id ? 'on' : ''}`} onClick={() => applyTheme(t.id)}>
                 <div className="theme-swatch" style={{ background: t.preview }} />
                 <span className="theme-check">

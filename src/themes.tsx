@@ -4,6 +4,7 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import type * as React from 'react'
 
+import { newYearIsHere, newYearTagline } from './lib/newyear'
 import { set, useStore } from './store'
 
 export interface AppTheme {
@@ -20,6 +21,8 @@ export interface AppTheme {
   tint?: string
   /** Light effects drawn over that photo (bubbles, snow…) so the theme isn't lost. */
   Particles?: ComponentType
+  /** Not in the picker yet. */
+  hidden?: boolean
 }
 
 // Crisp rain: small glow and a shorter trail so characters stay sharp instead of smearing.
@@ -57,6 +60,7 @@ export function ChatScene() {
   ) : null
 }
 
+const NewYearBg = lazy(() => import('./components/backgrounds/newyear').then((m) => ({ default: m.NewYearScene })))
 const ChristmasFx = lazy(() => xmas().then((m) => ({ default: m.ChristmasParticles })))
 
 function sleeps() {
@@ -83,6 +87,21 @@ export const THEMES: AppTheme[] = [
     },
     preview: 'radial-gradient(circle at 65% 28%,#fff 0 2%,#ffbd77 3%,transparent 8%),linear-gradient(145deg,#081b3e,#345585 58%,#b72546 59%,#771332)',
     Background: ChristmasBg,
+  },
+  {
+    id: 'newyear',
+    // A surprise until Christmas blows up on the 25th.
+    get hidden() {
+      return !newYearIsHere()
+    },
+    tint: '#3a2470',
+    Particles: motes({ colors: ['#ffd27a', '#fff1cc', '#ffb347'], drift: 'down', count: 60 }),
+    name: "New Year's",
+    get tagline() {
+      return `Fireworks over the city · ${newYearTagline()}`
+    },
+    preview: 'radial-gradient(circle at 30% 32%,#fff 0 2%,#ffd27a 3%,#ffb34766 14%,transparent 24%),radial-gradient(circle at 72% 24%,#fff 0 1.5%,#ff7aa8 3%,#c08bff55 12%,transparent 20%),linear-gradient(180deg,#07082a,#38205c 58%,#a55a68 74%,#100e2c 75%)',
+    Background: NewYearBg,
   },
   {
     id: 'glass',
