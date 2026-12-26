@@ -7,6 +7,21 @@ const UNTIL = new Date(2027, 1, 1)
 export const newYearIsHere = (now = new Date()) => now >= FROM
 export const canBlowUp = (now = new Date()) => now >= FROM && now < UNTIL
 
+// Resolve the seasonal switch before React mounts a background. Opening a
+// chat should never load both scenes, shake the UI or intercept the first tap.
+export function startupTheme(storage: Pick<Storage, 'getItem' | 'setItem'>, now = new Date()) {
+  const theme = storage.getItem('bubbles.appTheme')
+  if (!canBlowUp(now) || storage.getItem('bubbles.newYear2027')) return theme ?? 'default'
+  const next = theme === 'christmas' || (!theme && !storage.getItem('bubbles.forcedXmas2026')) ? 'newyear' : theme
+  try {
+    if (next !== theme && next) storage.setItem('bubbles.appTheme', next)
+    storage.setItem('bubbles.newYear2027', '1')
+  } catch {
+    // A read-only device can still use the chosen theme.
+  }
+  return next ?? 'default'
+}
+
 export interface Countdown {
   /** The year in lights. */
   year: number

@@ -1,7 +1,7 @@
 // App-wide themes (Discord/Vencord style). Each theme sets color tokens in
 // styles/themes.css under :root[data-app-theme="<id>"] and can mount an animated
 // background behind the whole app. Add a theme: one entry here + one CSS block.
-import { lazy, Suspense, useEffect, type ComponentType } from 'react'
+import { lazy, Suspense, useLayoutEffect, type ComponentType } from 'react'
 import type * as React from 'react'
 
 import { newYearIsHere, newYearTagline } from './lib/newyear'
@@ -60,7 +60,12 @@ export function ChatScene() {
   ) : null
 }
 
-const NewYearBg = lazy(() => import('./components/backgrounds/newyear').then((m) => ({ default: m.NewYearScene })))
+// Leave the static skyline gradient visible if the optional animation is unavailable.
+const NewYearBg = lazy<ComponentType>(() =>
+  import('./components/backgrounds/newyear')
+    .then((m) => ({ default: m.NewYearScene }))
+    .catch(() => ({ default: () => null })),
+)
 const ChristmasFx = lazy(() => xmas().then((m) => ({ default: m.ChristmasParticles })))
 
 function sleeps() {
@@ -235,7 +240,7 @@ export const themeHasBackdrop = (id: string) => !!THEMES.find((t) => t.id === id
 /** The animated layer behind the whole app. */
 export function ThemeBackground() {
   const id = useStore((s) => s.appTheme)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (document.documentElement.dataset.appTheme !== (id === 'default' ? undefined : id)) applyTheme(id)
   }, [id])
   const theme = THEMES.find((t) => t.id === id)

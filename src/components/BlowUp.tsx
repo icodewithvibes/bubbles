@@ -239,14 +239,13 @@ function Card() {
   )
 }
 
-/** Plays once. `swapped` runs at the moment the theme changes; resolves when the card is up. */
-export async function blowUpChristmas(swapped: () => void) {
+/** Played explicitly from Christmas settings. */
+export async function blowUpChristmas() {
   const showCard = () => {
     if (!get().modal) openModal(<Card />)
   }
   const swap = () => {
     applyTheme('newyear')
-    swapped()
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     swap()
@@ -254,6 +253,7 @@ export async function blowUpChristmas(swapped: () => void) {
   }
   const [pic, narrow, sleigh] = await Promise.all([load(useLocal.getState().warmLights ? village : colorful), load(lantern), load(sleighUrl)])
 
+  if (get().modal || document.hidden || get().appTheme !== 'christmas') return
   const cv = document.createElement('canvas')
   cv.className = 'blowup'
   const dpr = Math.min(devicePixelRatio || 1, 1.5)

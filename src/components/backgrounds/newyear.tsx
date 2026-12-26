@@ -110,7 +110,9 @@ export function textDots(text: string, px: number, gap: number, font = '900') {
 }
 
 export function NewYearScene() {
+  const compact = matchMedia('(max-width: 760px), (pointer: coarse)').matches
   const weak = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4
+  const light = weak || compact
   const ref = useCanvasLoop((ctx, size) => {
     const { w, h } = size()
     const dpr = ctx.canvas.width / w
@@ -251,7 +253,7 @@ export function NewYearScene() {
         // Midnight, live: everything goes up at once.
         if (!state.left && !popped) {
           popped = true
-          for (let i = 0; i < 12; i++) launch(true)
+          for (let i = 0; i < (light ? 5 : 12); i++) launch(true)
         }
       }
       if (!dt && !shells.length) {
@@ -263,9 +265,9 @@ export function NewYearScene() {
         }
       }
       next -= dt
-      if (next <= 0 && shells.length < (weak ? 4 : 9)) {
+      if (next <= 0 && shells.length < (light ? 4 : 9)) {
         launch()
-        if (Math.random() < 0.25) launch()
+        if (Math.random() < 0.25 && shells.length < (light ? 4 : 9)) launch()
         next = state.party ? 0.35 + Math.random() * 0.7 : 1.3 + Math.random() * 2.2
       }
       for (const s of shells) s.t += dt
@@ -288,7 +290,14 @@ export function NewYearScene() {
       ctx.translate(Math.sin(t * 1.7) * 1.5, sea * 1.32)
       ctx.scale(1, -0.32)
       ctx.globalAlpha = 0.3
-      for (const s of shells) drawShell(ctx, s, false)
+      for (const s of shells) {
+        if (!light) drawShell(ctx, s, false)
+        else if (s.t >= s.rise) {
+          // A reflected glow instead of tracing every spark twice on phones.
+          ctx.globalAlpha = .38 * (1 - (s.t - s.rise) / s.life)
+          ctx.drawImage(glowSprite(s.color), s.x - s.size, s.y - s.size, s.size * 2, s.size * 2)
+        }
+      }
       ctx.restore()
       for (const s of shells) {
         const age = s.t - s.rise
@@ -313,7 +322,7 @@ export function NewYearScene() {
       ctx.globalCompositeOperation = 'lighter'
       const glow = glowSprite('#ffcf70')
       const sweep = ((t * 0.28) % 1.6) * signW * 1.4 - signW * 0.9
-      for (let i = 0; i < bulbs.length; i++) {
+      for (let i = 0; i < bulbs.length; i += light ? 2 : 1) {
         const [x, y] = bulbs[i]
         const band = Math.max(0, 1 - Math.abs(x + y * 0.4 - sweep) / (signPx * 0.45))
         const spark = (i * 37) % 23 === Math.floor(t * 4) % 23 ? 0.5 : 0
@@ -331,6 +340,6 @@ export function NewYearScene() {
       ctx.fillStyle = '#ffdf9f'
       ctx.fillText(state.label.split('').join('\u200a'), mid, sea - roof + signPx * 0.24)
     }
-  }, { maxDpr: weak ? 1 : 1.5, fps: weak ? 30 : 60 })
+  }, { maxDpr: weak ? 1 : compact ? 1.25 : 1.5, fps: light ? 30 : 60 })
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />
 }

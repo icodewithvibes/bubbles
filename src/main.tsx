@@ -20,6 +20,13 @@ import './styles/location.css'
 import './index.css'
 import App from './App'
 import { boot } from './services/session'
+import { initialState } from './store'
+
+// Match the boot screen to a seasonal switch before the first render.
+if (initialState.appTheme === 'newyear') {
+  document.documentElement.dataset.appTheme = 'newyear'
+  document.documentElement.style.removeProperty('--accent')
+}
 
 // Dev only: the AI-agent helper (src/dev/agent.ts). Safe mode is decided before boot() so not even
 // the first presence update leaves the browser. Production builds drop this whole block.

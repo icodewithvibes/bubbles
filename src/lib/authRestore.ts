@@ -10,7 +10,7 @@
 // signing out in another tab, or a revoked session all delete the saved sign-in first.
 
 export const RETRY_KEY = 'bubbles.authRestore'
-export const MAX_RETRIES = 3
+export const MAX_RETRIES = 1
 
 /** What to do when Firebase says "signed out": show sign-in, or reload to finish restoring. */
 export function afterSignedOut(saved: boolean | null, tries: number, signingOut: boolean): 'sign-in' | 'reload' {
@@ -62,7 +62,7 @@ export function savedSignIn(apiKey: string, appName: string, ms = 10000): Promis
 }
 
 /** Firebase said "signed out" at startup. Returns true when it is reloading to restore the sign-in. */
-export async function restoreSlowSignIn(apiKey: string, appName: string, signingOut: boolean): Promise<boolean> {
+export async function restoreSlowSignIn(apiKey: string, appName: string, signingOut: boolean, current: () => boolean = () => true): Promise<boolean> {
   let tries = 0
   try {
     tries = Number(sessionStorage.getItem(RETRY_KEY) || 0)
@@ -71,7 +71,13 @@ export async function restoreSlowSignIn(apiKey: string, appName: string, signing
   }
   if (signingOut || tries >= MAX_RETRIES) return false
   if (afterSignedOut(await savedSignIn(apiKey, appName), tries, signingOut) !== 'reload') return false
-  sessionStorage.setItem(RETRY_KEY, String(tries + 1))
+  // A newer auth event (including a sign-out in another tab) wins the race.
+  if (!current()) return false
+  try {
+    sessionStorage.setItem(RETRY_KEY, String(tries + 1))
+  } catch {
+    return false
+  }
   console.warn('Saved sign-in was slow to load; reloading to restore it')
   location.reload()
   return true

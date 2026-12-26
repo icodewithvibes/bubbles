@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canBlowUp, countdown, newYearIsHere, newYearTagline } from '../src/lib/newyear.ts'
+import { canBlowUp, countdown, newYearIsHere, newYearTagline, startupTheme } from '../src/lib/newyear.ts'
 
 test('Christmas survives until midnight on the 25th, local time', () => {
   assert.equal(canBlowUp(new Date(2026, 11, 24, 23, 59, 59)), false)
@@ -20,4 +20,28 @@ test('the sign counts days, then the clock, then celebrates', () => {
   const day = countdown(new Date(2027, 0, 1, 0, 0, 0))
   assert.deepEqual([day.year, day.label, day.party], [2027, 'HAPPY NEW YEAR', true])
   assert.equal(newYearTagline(new Date(2026, 11, 25)), '7 days till 2027 🎆')
+})
+
+function themeStore(theme?: string) {
+  const data = new Map<string, string>()
+  if (theme) data.set('bubbles.appTheme', theme)
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) }
+}
+
+test('the New Year switch resolves once before mounting, then respects a manual switch back', () => {
+  const store = themeStore('christmas')
+  assert.equal(startupTheme(store, new Date(2026, 11, 24)), 'christmas')
+  assert.equal(startupTheme(store, new Date(2026, 11, 25)), 'newyear')
+  assert.equal(store.getItem('bubbles.appTheme'), 'newyear')
+  store.setItem('bubbles.appTheme', 'christmas')
+  assert.equal(startupTheme(store, new Date(2027, 0, 1)), 'christmas')
+  assert.equal(startupTheme(themeStore('christmas'), new Date(2027, 1, 1)), 'christmas')
+})
+
+test('New Year works on new devices, preserves other themes and tolerates read-only storage', () => {
+  const now = new Date(2026, 11, 26)
+  assert.equal(startupTheme(themeStore(), now), 'newyear')
+  for (const id of ['default', 'ocean']) assert.equal(startupTheme(themeStore(id), now), id)
+  const readOnly = { ...themeStore('christmas'), setItem() { throw new Error('quota') } }
+  assert.equal(startupTheme(readOnly, now), 'newyear')
 })

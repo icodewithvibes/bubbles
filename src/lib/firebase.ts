@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth } from 'firebase/auth'
+import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth'
 import {
   clearIndexedDbPersistence,
   connectFirestoreEmulator,
@@ -32,7 +32,12 @@ export const useEmulator =
 export const app = initializeApp(
   useEmulator ? { apiKey: 'demo-key', projectId: 'demo-bubbles', authDomain: 'localhost', appId: 'demo' } : config,
 )
-export const auth = getAuth(app)
+// Bubbles only uses password auth. Avoid the popup/redirect iframe on phones.
+// Let Firebase migrate existing sign-ins and prefer its persistent browser
+// store so waking up doesn't depend on opening the chat database in time.
+export const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence],
+})
 export const storage = getStorage(app)
 
 // ---------------------------------------------------------------------------

@@ -13,6 +13,9 @@
   --ny-rim: inset 0 1px 0 #ffffff38, inset 0 0 0 1px #ffe4b01f, 0 2px 6px #0003;
   color-scheme: dark;
 }
+:root[data-app-theme="newyear"] .theme-bg {
+  background: linear-gradient(#07082a, #241842 55%, #472450 78%, #0a0920);
+}
 /* Tinted panels, not live blur: the fireworks would make every blur repaint. */
 :root[data-app-theme="newyear"] :is(.main, .rail, .sidebar, .details, .user-panel, .chat-head, .composer, .theirs .bubble,
   .stamp, .sys-msg, .receipt, .msg-name, .edited, .typing-who, .reply-ref, .convo-intro, .dnd-notice, .loading-older) {
@@ -22,7 +25,7 @@
 :root[data-app-theme="newyear"] .sidebar { background: linear-gradient(180deg, #0d0b2bd9, #0d0b2ba6 60%, #0a0821e0); border-right: 1px solid #ffe2ad24; }
 :root[data-app-theme="newyear"] .details { background: #0e0c2cf2; }
 :root[data-app-theme="newyear"] .user-panel { background: #0a0920eb; }
-:root[data-app-theme="newyear"] .chat-head { background: linear-gradient(180deg, #16123af5, #110e30f0); border-bottom: 1px solid #ffdd9a33; }
+:root[data-app-theme="newyear"] .chat-head { background: linear-gradient(180deg, #16123a, #110e30); border-bottom: 1px solid #ffdd9a33; }
 :root[data-app-theme="newyear"] .composer { background: linear-gradient(180deg, #110e30f0, #0b0922fa); }
 :root[data-app-theme="newyear"] .comp-field { background: #ffffff0b; border-color: #ffe2ad3d; }
 :root[data-app-theme="newyear"] .comp-field:focus-within { border-color: #ffd98c9c; }

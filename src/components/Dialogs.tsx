@@ -22,6 +22,8 @@ import {
 import { closeModal, get, openModal, toast, useStore } from '@/store'
 import { openDndMenu } from './Shell'
 import { APP_VERSION, openPatchNotes } from './WhatsNew'
+import { canBlowUp } from '@/lib/newyear'
+import { inCall } from '@/kit/call.js'
 import { THEMES, applyTheme } from '@/themes'
 import { Avatar, Ic, Modal, Moon, UserAvatar, closePopover, openPopover } from './ui'
 import { autocorrectOn, setAutocorrectOn } from '@/lib/useAutocorrect'
@@ -566,6 +568,21 @@ function Settings() {
         <section>
           <h3>Theme</h3>
           {appTheme === 'christmas' && <ChristmasOptions />}
+          {appTheme === 'christmas' && canBlowUp() && !inCall() && (
+            <button className="link" onClick={async () => {
+              const modal = get().modal
+              try {
+                const { blowUpChristmas } = await import('./BlowUp')
+                if (modal !== get().modal || inCall() || document.hidden) return
+                closeModal()
+                await blowUpChristmas()
+              } catch {
+                toast('Couldn’t load the celebration. Try again when connected.')
+              }
+            }}>
+              Play the New Year’s transition
+            </button>
+          )}
           <div className="theme-grid">
             {THEMES.filter((t) => !t.hidden).map((t) => (
               <button key={t.id} className={`theme-card ${appTheme === t.id ? 'on' : ''}`} onClick={() => applyTheme(t.id)}>

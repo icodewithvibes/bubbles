@@ -6,14 +6,14 @@ import { useStore } from '@/store'
 import { ThemeBackground } from '@/themes'
 
 const loadShell = () => import('./AppShell')
-const AppShell = lazy(loadShell)
+const AppShell = lazy(() => loadShell().catch(() => ({ default: () => <BootScreen failed /> })))
 
 export default function App() {
   const screen = useStore((s) => s.screen)
   const uid = useStore((s) => s.uid)
   // Overlap the signed-in bundle download with the profile lookup.
   useEffect(() => {
-    if (uid) void loadShell()
+    if (uid) void loadShell().catch(() => {}) // The lazy component handles download failures.
   }, [uid])
   return (
     <>

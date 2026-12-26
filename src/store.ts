@@ -1,3 +1,4 @@
+import { startupTheme } from '@/lib/newyear'
 import { create } from 'zustand'
 
 import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
@@ -77,7 +78,7 @@ export const initialState: AppState = {
   tick: 0,
   appTheme: (() => {
     try {
-      return localStorage.getItem('bubbles.appTheme') ?? 'default'
+      return startupTheme(localStorage)
     } catch {
       return 'default'
     }

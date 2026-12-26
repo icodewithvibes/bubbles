@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { ChatView } from '@/components/Chat'
 import { maybeShowPatchNotes } from '@/components/WhatsNew'
-import { maybeBlowUpChristmas, maybeForceChristmas } from '@/components/Forced'
+import { maybeForceChristmas } from '@/components/Forced'
 import { FriendsView } from '@/components/Friends'
 import { Rail, Sidebar } from '@/components/Shell'
 import { ScreenEffects } from '@/components/Effects'
@@ -21,16 +21,8 @@ export default function AppShell() {
   useQuickSwitcher()
   useBeatsWatcher()
   useEffect(() => {
-    const t = setTimeout(() => maybeBlowUpChristmas() || maybeForceChristmas() || maybeShowPatchNotes(), 600)
-    // Phones keep the app loaded overnight, so coming back to it counts as opening it.
-    const back = () => void (document.hidden || maybeBlowUpChristmas())
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('focus', back)
-    return () => {
-      clearTimeout(t)
-      document.removeEventListener('visibilitychange', back)
-      window.removeEventListener('focus', back)
-    }
+    const t = setTimeout(() => maybeForceChristmas() || maybeShowPatchNotes(), 600)
+    return () => clearTimeout(t)
   }, [])
   return (
     <div id="app" className={route.view !== 'home' ? 'show-main' : ''}>

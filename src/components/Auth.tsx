@@ -1,13 +1,24 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 
 import { authError, doSignOut, finishOnboarding, onboardDefaults, signIn, signUp } from '@/services/session'
 import { Logo } from './ui'
 
-export function BootScreen() {
+export function BootScreen({ failed = false }: { failed?: boolean }) {
+  const [delayed, setDelayed] = useState(failed)
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(true), 6500)
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <div id="boot" className="screen">
-      <div className="boot-logo">
-        <Logo />
+      <div className="stack" role="status" aria-label="Opening Bubbles">
+        <div className="boot-logo"><Logo /></div>
+        {delayed && (
+          <>
+            <p className="muted">{failed ? 'Couldn’t load Bubbles. Check your connection.' : 'Still connecting to Bubbles…'}</p>
+            <button className="btn" onClick={() => location.reload()}>Try again</button>
+          </>
+        )}
       </div>
     </div>
   )

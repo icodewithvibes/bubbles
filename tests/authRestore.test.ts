@@ -31,3 +31,26 @@ test('restoreSlowSignIn respects the retry limit and explicit sign-outs without 
   store.set(RETRY_KEY, String(MAX_RETRIES))
   assert.equal(await restoreSlowSignIn('key', '[DEFAULT]', false), false)
 })
+
+test('a later auth event or unavailable retry counter cancels an in-flight restore', async () => {
+  const env = globalThis as Record<string, unknown>
+  const previous = [env.sessionStorage, env.indexedDB]
+  let writes = 0
+  env.sessionStorage = { getItem: () => null, setItem() { writes++; throw new Error('quota') } }
+  env.indexedDB = {
+    open() {
+      const request = { result: { transaction: () => ({ objectStore: () => ({ get: () => read }) }), close() {} }, onsuccess() {} }
+      const read = { result: true, onsuccess() {} }
+      queueMicrotask(() => { request.onsuccess(); read.onsuccess() })
+      return request
+    },
+  }
+  try {
+    assert.equal(await restoreSlowSignIn('key', '[DEFAULT]', false, () => false), false)
+    assert.equal(writes, 0)
+    assert.equal(await restoreSlowSignIn('key', '[DEFAULT]', false), false)
+    assert.equal(writes, 1)
+  } finally {
+    ;[env.sessionStorage, env.indexedDB] = previous
+  }
+})

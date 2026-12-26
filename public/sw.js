@@ -1,7 +1,7 @@
 /* Service worker: makes Bubbles installable, keeps the app shell available offline,
    and shows push notifications while the app is closed. */
 const CACHE = 'bubbles-v2-3';
-// Vite fingerprints every asset, so only the entry page needs precaching; the rest is cached as it loads.
+// Cache the entry page and its imports even on the first visit, before the worker controls the tab.
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-72.png'];
 
 const assets = new URL('assets/', self.registration.scope).href;
@@ -11,7 +11,8 @@ self.addEventListener('install', (e) => {
   // If the new shell can't be cached, leave the working offline version active.
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    const entry = files.filter(name => /^(index|firebase|rolldown-runtime)-[\w-]+\.(js|css)$/.test(name));
+    await cache.addAll([...SHELL, ...entry.map(name => new Request(assets + name, { cache: 'force-cache' }))]);
     await self.skipWaiting();
   })());
 });
@@ -74,7 +75,22 @@ self.addEventListener('fetch', (e) => {
       throw err;
     }
   })();
-  e.respondWith(response);
+  // A flaky connection can take many seconds to fail. On ordinary launches
+  // give the network a head start, then open the saved page if the network stalls.
+  // Explicit reloads (including an app update) still ask for the latest page.
+  if (req.mode === 'navigate' && req.cache === 'default' &&
+      [self.registration.scope, self.registration.scope + 'index.html'].includes(req.url.split('?')[0])) {
+    e.respondWith((async () => {
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, 1200); });
+      const result = await Promise.race([response, timeout]).finally(() => clearTimeout(timer));
+      if (result && result.status < 500) return result;
+      const cached = await caches.match('./index.html', { cacheName: CACHE }).catch(() => null);
+      return cached || response;
+    })());
+  } else {
+    e.respondWith(response);
+  }
   e.waitUntil(response.then(() => save, () => {}));
 });
 

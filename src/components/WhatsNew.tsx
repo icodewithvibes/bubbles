@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.20.0'
+export const APP_VERSION = '2.20.1'
 
 interface Note {
   icon: string
@@ -216,6 +216,6 @@ export function maybeShowPatchNotes() {
   } catch {
     /* private mode */
   }
-  if (!get().me || seen === APP_VERSION || seen.startsWith('2.16.')) return
+  if (!get().me || seen === APP_VERSION || seen === '2.20.0' || seen.startsWith('2.16.')) return
   if (!get().modal) openPatchNotes()
 }

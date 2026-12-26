@@ -54,7 +54,7 @@ import {
 } from '@/lib/select'
 import type { Chat, Message, Rel, Route, UserProfile } from '@/lib/types'
 import { get, initialState, set, toast } from '@/store'
-import { reuseUnchanged, updateMessages } from '@/lib/messageChanges'
+import { reuseUnchanged, sameData, updateMessages } from '@/lib/messageChanges'
 import { flushDrafts } from '@/lib/local'
 import { restoreSlowSignIn, signInRestored } from '@/lib/authRestore'
 import { pauseAllTracking, resumeTracking, stopTracking } from './location'
@@ -159,7 +159,7 @@ export async function finishOnboarding(name: string) {
   const u = auth.currentUser
   if (!u) return
   await createProfile(u, name)
-  startApp()
+  if (auth.currentUser === u) watchUser(u.uid)
 }
 
 export const onboardDefaults = () => ({
@@ -187,38 +187,37 @@ export async function changePassword(cur: string, next: string) {
 let authEvent = 0
 async function onAuth(u: User | null) {
   const seq = ++authEvent
+  const startup = seq === 1
   teardown()
   if (!u) {
     // At startup, Firebase also says "signed out" when it was just too slow to read the saved
     // sign-in (slow disk, a Chromebook waking up). Stay on the boot screen and check first.
-    if ((await restoreSlowSignIn(auth.config.apiKey, auth.name, live.signingOut)) || seq !== authEvent) return
+    if (startup && await restoreSlowSignIn(auth.config.apiKey, auth.name, live.signingOut, () => seq === authEvent)) return
+    if (seq !== authEvent) return
     set({ uid: null, screen: 'auth' })
     return
   }
   live.signingOut = false
   signInRestored()
   set({ uid: u.uid, screen: 'boot' })
-  // null = couldn't look (offline, or just woke up). That's not a missing profile, so it must
-  // never lead to "Finish setting up": the live profile listener opens the app once it loads.
-  let exists: boolean | null = null
-  try {
-    exists = (await getDoc(userRef(u.uid))).exists()
-  } catch (e) {
-    console.warn(e)
-    if (isCacheFailure(e)) return void recoverCache()
-  }
-  if (exists || (exists === null && !live.pendingSignupName)) return startApp()
-  if (live.pendingSignupName) {
+  const signup = live.pendingSignupName
+  if (signup) {
+    live.pendingSignupName = null
     try {
-      await createProfile(u, live.pendingSignupName)
-      live.pendingSignupName = null
-      return startApp()
+      // Only registration needs an existence check. Never replace an existing profile.
+      const existing = await getDoc(userRef(u.uid))
+      if (seq !== authEvent) return
+      if (!existing.exists()) await createProfile(u, signup)
     } catch (e) {
       console.warn(e)
+      if (seq === authEvent) set({ screen: 'onboard' })
+      return
     }
+    if (seq !== authEvent) return
   }
-  // Account exists but the profile write never landed (e.g. went offline mid-signup).
-  set({ screen: 'onboard' })
+  // The live listener can deliver a cached profile immediately. A separate
+  // getDoc here waited for the server before even starting that listener.
+  watchUser(u.uid)
 }
 
 export function boot() {
@@ -251,8 +250,6 @@ function startApp() {
   live.started = true
   live.sessionStart = Date.now()
   const uid = get().uid!
-  set({ screen: 'boot' })
-  watchUser(uid)
   const listenChats = () =>
     live.unsubs.push(
       onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', uid)), onChats, (e) =>
@@ -315,22 +312,39 @@ function watchUser(uid: string) {
     uid,
     onSnapshot(
       userRef(uid),
+      { includeMetadataChanges: uid === get().uid },
       (snap) => {
-        if (!snap.exists()) return
+        if (!live.userUnsubs.has(uid)) return
+        if (!snap.exists()) {
+          // An empty offline cache isn't evidence of a missing account.
+          if (uid === get().uid && !get().me && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites)
+            set({ screen: 'onboard' })
+          return
+        }
+        if (uid === get().uid && get().screen === 'onboard' && snap.metadata.hasPendingWrites) return
         const profile = { id: uid, ...snap.data({ serverTimestamps: 'estimate' }) } as UserProfile
+        // Acknowledgements can change just the cache metadata.
+        if (uid === get().uid && sameData(get().me, profile)) return
         const first = !get().me
         set((s) => ({ users: { ...s.users, [uid]: profile }, me: uid === s.uid ? profile : s.me }))
         if (uid === get().uid) {
           applyMyDndExpiry()
           if (first) {
+            startApp()
             set({ screen: 'app' })
             route()
           }
         }
       },
       (e) => {
-        console.warn('user listener', uid, e)
-        if (isCacheFailure(e)) void recoverCache()
+        if (!live.userUnsubs.has(uid)) return
+        live.userUnsubs.delete(uid)
+        const owner = get().uid
+        if (uid !== owner && e.code === 'permission-denied') return
+        const generation = authEvent
+        onListenError(e, () => {
+          if (generation === authEvent && get().uid === owner) watchUser(uid)
+        })
       },
     ),
   )
@@ -926,7 +940,7 @@ let deployedAt: string | null = null
 let updateFound = false
 
 function reloadWhenIdle() {
-  // A hidden tab reloads right away: nobody is looking at it.
+  // A phone can background the tab while the user fetches their login details.
   const hidden = document.visibilityState === 'hidden'
   // The message box is safe (drafts are saved per chat). Other boxes, editing an
   // old message, dialogs, menus, recording and calls still wait.
@@ -936,8 +950,17 @@ function reloadWhenIdle() {
   const busy =
     get().screen === 'boot' || // still signing in and opening storage: don't interrupt it
     inCall() || !!get().editing || document.querySelector('.rec-bar, .camera-modal, .upload-row') ||
-    (!hidden && (typingElsewhere || get().modal || document.querySelector('.popover, .fx-picker')))
+    typingElsewhere || (!hidden && (get().modal || document.querySelector('.popover, .fx-picker')))
   if (busy) return
+  // A stale CDN edge can still serve this build after an update. Don't loop.
+  try {
+    const last = Number(sessionStorage.getItem('bubbles.lastUpdateReload'))
+    if (last && Math.abs(Date.now() - last) < 120_000) return
+    sessionStorage.setItem('bubbles.lastUpdateReload', String(Date.now()))
+  } catch {
+    // No reload guard available. The next navigation can pick up the update.
+    return
+  }
   flushDrafts()
   try {
     sessionStorage.setItem('bubbles.justUpdated', '1')
