@@ -7,7 +7,7 @@ import { useRef, type ReactNode } from 'react'
 import { closeModal, get, openModal } from '@/store'
 import { Ic } from './ui'
 
-export const APP_VERSION = '2.20.1'
+export const APP_VERSION = '2.21.0'
 
 interface Note {
   icon: string
@@ -18,6 +18,13 @@ interface Note {
 }
 
 const NOTES: Note[] = [
+  {
+    icon: '⏩',
+    hue: 205,
+    title: 'Time-lapse',
+    text: <>Choose <b>Time-lapse</b> in the camera to turn eight seconds into one silent second. On a video in chat, tap the timer to watch at <b>4×</b>, <b>8×</b>, then normal speed. Videos load when you tap play.</>,
+    wide: true,
+  },
   {
     icon: '🤫',
     hue: 330,
@@ -189,7 +196,7 @@ function WhatsNew() {
         </button>
         <span className="wn-badge">v{APP_VERSION}</span>
         <h2 className="wn-title">What's new in Bubbles</h2>
-        <p className="wn-sub">Smoother typing and lighter conversations.</p>
+        <p className="wn-sub">Time-lapse videos and faster scrolling.</p>
       </div>
       <div className="wn-grid">
         {NOTES.map((n, i) => (

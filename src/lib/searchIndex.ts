@@ -69,13 +69,23 @@ const building = new Map<string, Promise<IndexDoc>>()
  * Brings the index up to date: new messages first (fast), then continues the
  * one-time backfill of older history. `onProgress` reports entries so far.
  */
-export function syncIndex(chatId: string, onProgress?: (count: number, done: boolean) => void): Promise<IndexDoc> {
+export function syncIndex(chatId: string, onProgress?: (entries: Entry[]) => void): Promise<IndexDoc> {
   let p = building.get(chatId)
   if (p) return p
   p = (async () => {
     const col = collection(db, 'chats', chatId, 'messages')
     const doc: IndexDoc = (await load(chatId)) ?? { chatId, entries: [], newest: 0, backfillBefore: Date.now() + 60_000 }
+    if (doc.entries.length) onProgress?.(doc.entries)
     const byId = new Map(doc.entries.map((e) => [e.id, e]))
+    let dirty = false
+    const checkpoint = async () => {
+      if (!dirty) return
+      doc.entries = [...byId.values()].sort((a, b) => a.t - b.t)
+      doc.newest = doc.entries.at(-1)?.t ?? doc.newest
+      await save(doc)
+      dirty = false
+      onProgress?.(doc.entries)
+    }
 
     // 1) Newer than what we have.
     if (doc.newest) {
@@ -83,6 +93,7 @@ export function syncIndex(chatId: string, onProgress?: (count: number, done: boo
       for (;;) {
         const base = query(col, where('createdAt', '>', new Date(doc.newest)), orderBy('createdAt', 'asc'), limit(300))
         const snap: QuerySnapshot = await getDocs(cursor ? query(base, startAfter(cursor)) : base)
+        if (snap.size) dirty = true
         snap.docs.forEach((d: QueryDocumentSnapshot) => {
           const e = toEntry(d)
           if (e) byId.set(e.id, e)
@@ -93,6 +104,9 @@ export function syncIndex(chatId: string, onProgress?: (count: number, done: boo
     }
 
     // 2) Backfill older history, saving as we go so progress survives a reload.
+    // Save the first page quickly. Batch later checkpoints so a long search
+    // doesn't clone and rewrite the entire index after every 300 messages.
+    let page = 0
     while (doc.backfillBefore !== null) {
       const snap = await getDocs(query(col, where('createdAt', '<', new Date(doc.backfillBefore)), orderBy('createdAt', 'desc'), limit(300)))
       snap.docs.forEach((d) => {
@@ -100,16 +114,11 @@ export function syncIndex(chatId: string, onProgress?: (count: number, done: boo
         if (e) byId.set(e.id, e)
       })
       doc.backfillBefore = snap.size < 300 ? null : ms(snap.docs[snap.docs.length - 1].data().createdAt)
-      doc.entries = [...byId.values()].sort((a, b) => a.t - b.t)
-      doc.newest = doc.entries.at(-1)?.t ?? 0
-      await save(doc)
-      onProgress?.(doc.entries.length, doc.backfillBefore === null)
+      dirty = true
+      page++
+      if (page === 1 || page % 5 === 0) await checkpoint()
     }
-
-    doc.entries = [...byId.values()].sort((a, b) => a.t - b.t)
-    doc.newest = doc.entries.at(-1)?.t ?? doc.newest
-    await save(doc)
-    onProgress?.(doc.entries.length, true)
+    await checkpoint()
     return doc
   })().finally(() => building.delete(chatId))
   building.set(chatId, p)

@@ -1,5 +1,7 @@
 import { ActionIcon } from './ActionIcon'
-import { useEffect, useRef, useState } from 'react'
+import { Timer } from 'lucide-react'
+import { LAPSE_LIMIT_MS, LAPSE_SPEED, nextPlaybackRate } from '@/lib/videoTiming'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as React from 'react'
 
 import { CHUNK_LIMITS, isChunked, loadChunked, uploadChunked } from '@/lib/chunks'
@@ -203,14 +205,18 @@ function Sending() {
   )
 }
 
-/** Calls onTick every animation frame while mounted (timeupdate only fires ~4×/s). */
+/** Smooth playback progress without rendering the entire player at monitor refresh rate. */
 function Ticker({ onTick }: { onTick: () => void }) {
   const cb = useRef(onTick)
   cb.current = onTick
   useEffect(() => {
     let raf = 0
-    const loop = () => {
-      cb.current()
+    let last = 0
+    const loop = (now: number) => {
+      if (now - last >= 31) {
+        last = now
+        cb.current()
+      }
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
@@ -241,18 +247,14 @@ function shapePeaks(src: number[], n: number) {
  * copy clipped to the play position, plus a glowing playhead. Drag or tap to seek.
  */
 function Waveform({ peaks, progress, playing, onSeek }: { peaks: number[]; progress: number; playing: boolean; onSeek: (f: number) => void }) {
-  const bars = shapePeaks(peaks, 54)
+  const bars = useMemo(() => shapePeaks(peaks, 54), [peaks])
   const seek = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     onSeek(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)))
   }
-  const row = (cls: string) => (
-    <div className={cls} aria-hidden>
-      {bars.map((p, i) => (
-        <i key={i} style={{ height: `${p * 100}%`, animationDelay: `${(i % 9) * -0.11}s` }} />
-      ))}
-    </div>
-  )
+  const row = useMemo(() => bars.map((p, i) => (
+    <i key={i} style={{ height: `${p * 100}%`, animationDelay: `${(i % 9) * -0.11}s` }} />
+  )), [bars])
   return (
     <div
       className={`audio-wave ${playing ? 'playing' : ''}`}
@@ -268,12 +270,14 @@ function Waveform({ peaks, progress, playing, onSeek }: { peaks: number[]; progr
       }}
       onPointerMove={(e) => e.buttons === 1 && seek(e)}
     >
-      {row('wave-base')}
-      {row('wave-fill')}
+      <div className="wave-base" aria-hidden>{row}</div>
+      <div className="wave-fill" aria-hidden>{row}</div>
       {progress > 0 && <span className="wave-head" />}
     </div>
   )
 }
+
+const FLAT_PEAKS = Array.from({ length: 40 }, () => 0.3)
 
 function AudioBubble({ m, fxClass }: { m: Message; fxClass: string }) {
   const media = m.media!
@@ -284,7 +288,7 @@ function AudioBubble({ m, fxClass }: { m: Message; fxClass: string }) {
   const [localText, setLocalText] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const dur = media.dur ?? 0
-  const peaks = media.peaks?.length ? media.peaks : Array.from({ length: 40 }, () => 0.3)
+  const peaks = media.peaks?.length ? media.peaks : FLAT_PEAKS
   const transcript = m.transcript ?? localText
   const { ref, near } = useNearMedia()
   const src = useMediaUrl(m, near || playing || t > 0 || busy)
@@ -371,14 +375,39 @@ export function MediaContent({ m, fxClass }: { m: Message; fxClass: string }) {
   return <VisualMedia m={m} fxClass={fxClass} />
 }
 
+// Playback speed belongs to this player only. The original upload stays intact.
+function TimeLapseButton({ rate, change }: { rate: number; change: (rate: number) => void }) {
+  const next = nextPlaybackRate(rate)
+  const label = next === 1 ? 'Time-lapse · Return to normal speed' : `Time-lapse · Play at ${next}×`
+  return (
+    <button type="button" className="lapse-btn" title={label} aria-label={label} data-agent="video-time-lapse"
+      aria-pressed={rate > 1} onClick={() => change(next)}>
+      <Timer size={15} aria-hidden />
+      {rate === 1 ? 'Time-lapse' : `${rate}×`}
+    </button>
+  )
+}
+
 function VisualMedia({ m, fxClass }: { m: Message; fxClass: string }) {
   const media = m.media!
   const { ref, near } = useNearMedia()
-  const [autoPlay, setAutoPlay] = useState(false)
-  const [started, setStarted] = useState(false)
+  const player = useRef<HTMLVideoElement>(null)
+  const [requested, setRequested] = useState(false)
+  const [rate, setRate] = useState(1)
   const image = media.kind === 'image'
-  const eager = near && (image || !isChunked(media.url) || media.size < 8 * 1024 * 1024)
-  const src = useMediaUrl(m, eager || autoPlay || started)
+  // Use the supplied poster until play. Even a short clip can be several
+  // megabytes and multiple database reads on the chunked storage path.
+  const eager = image ? near : requested
+  const src = useMediaUrl(m, eager)
+  const play = () => {
+    if (requested && !src.loading) src.retry()
+    setRequested(true)
+  }
+  const changeRate = (speed: number) => {
+    setRate(speed)
+    if (player.current) player.current.playbackRate = speed
+    else play()
+  }
   const ratio = media.w && media.h ? media.w / media.h : image ? 4 / 3 : 16 / 9
   // Reserve the final dimensions even when the only image is a thumbnail.
   const width = Math.min(320, media.w || 320, 420 * ratio)
@@ -386,7 +415,7 @@ function VisualMedia({ m, fxClass }: { m: Message; fxClass: string }) {
     <>
       <div ref={ref} className={`media-frame ${fxClass}`} style={{
         aspectRatio: ratio, width: `min(${width}px, 62vw)`,
-        backgroundImage: media.thumb ? `url("${media.thumb}")` : undefined,
+        backgroundImage: near && media.thumb ? `url("${media.thumb}")` : undefined,
       }}>
         {(src.pending || src.failed) && (
           <>
@@ -398,20 +427,24 @@ function VisualMedia({ m, fxClass }: { m: Message; fxClass: string }) {
           src.url ? <img className="msg-img" decoding="async" src={src.url} alt="Photo" onClick={() => openLightbox(src.blob ?? src.url!)} />
             : eager && !src.loading && isChunked(media.url) && <button className="video-cover" onClick={src.retry}>Load photo</button>
         ) : src.url ? (
-          <video className="msg-video" src={src.url} poster={media.thumb} controls autoPlay={autoPlay} playsInline preload="metadata" onPlay={() => setStarted(true)} />
+          <video ref={player} className="msg-video" src={src.url} poster={media.thumb} controls autoPlay playsInline
+            onLoadedMetadata={(e) => { e.currentTarget.playbackRate = rate }}
+            onRateChange={(e) => setRate(e.currentTarget.playbackRate)}
+            onEnded={() => { setRequested(false); setRate(1) }}
+            onError={() => { setRequested(false); setRate(1); toast("Couldn't play this video", 'error') }}
+          />
         ) : (
           <button
             className="video-cover"
-            onClick={() => {
-              setAutoPlay(true)
-              if (!src.loading) src.retry()
-            }}
+            onClick={play}
+            disabled={src.loading}
             aria-label="Play video"
           >
             <span className="video-play">{src.loading ? '…' : '▶'}</span>
             {media.dur ? <small>{fmtDur(media.dur)}</small> : null}
           </button>
         )}
+        {!image && !src.pending && !src.failed && <TimeLapseButton rate={rate} change={changeRate} />}
       </div>
       {m.text && (
         <div className="bubble">
@@ -626,6 +659,7 @@ function ClipPreview({ url, fallbackDur }: { url: string; fallbackDur: number })
   const [dur, setDur] = useState(fallbackDur)
   const [muted, setMuted] = useState(false)
   const [ended, setEnded] = useState(false)
+  const [rate, setRate] = useState(1)
 
   const play = () => {
     const el = v.current
@@ -681,6 +715,10 @@ function ClipPreview({ url, fallbackDur }: { url: string; fallbackDur: number })
           {ended ? '↻' : '▶'}
         </button>
       )}
+      <TimeLapseButton rate={rate} change={(speed) => {
+        if (v.current) v.current.playbackRate = speed
+        setRate(speed)
+      }} />
       <div className="clip-bar">
         <button className="clip-btn" onClick={() => (playing ? v.current?.pause() : play())} aria-label={playing ? 'Pause' : 'Play'}>
           {playing ? '❚❚' : '▶'}
@@ -745,7 +783,18 @@ function CameraModal({ c }: { c: Chat }) {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [cams, setCams] = useState(0)
-  const [mode, setMode] = useState<'photo' | 'video'>('photo')
+  const [mode, setMode] = useState<'photo' | 'video' | 'lapse'>('photo')
+  const lapse = useRef<AbortController | null>(null)
+  const [processing, setProcessing] = useState(false)
+  const [frameRatio, setFrameRatio] = useState(0)
+  useEffect(() => {
+    const v = video.current
+    if (!v || !stream) return
+    const resize = () => { if (v.videoHeight) setFrameRatio(v.videoWidth / v.videoHeight) }
+    v.addEventListener('resize', resize)
+    resize()
+    return () => v.removeEventListener('resize', resize)
+  }, [stream])
   const [shot, setShot] = useState<{ file: File; url: string; dur?: number } | null>(null)
   const [recStart, setRecStart] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -760,9 +809,20 @@ function CameraModal({ c }: { c: Chat }) {
     countdown.current = null
     setCount(null)
   }
-  useEffect(() => stopCountdown, [])
+  useEffect(() => () => {
+    stopCountdown()
+    lapse.current?.abort('discard')
+    lapse.current = null
+    const r = recorder.current
+    if (r) {
+      r.onstop = null
+      if (r.state !== 'inactive') r.stop()
+    }
+  }, [])
 
   useEffect(() => {
+    if (shot) return
+    setErr('')
     let s: MediaStream | null = null
     let alive = true
     navigator.mediaDevices
@@ -777,8 +837,9 @@ function CameraModal({ c }: { c: Chat }) {
     return () => {
       alive = false
       s?.getTracks().forEach((t) => t.stop())
+      setStream(null)
     }
-  }, [facing])
+  }, [facing, shot])
 
   useEffect(() => {
     if (video.current && stream) video.current.srcObject = stream
@@ -842,8 +903,10 @@ function CameraModal({ c }: { c: Chat }) {
     if (!recStart) return
     const id = setInterval(() => {
       setNow(Date.now())
-      if (Date.now() - recStart > 120e3) recorder.current?.stop()
-    }, 200)
+      const elapsed = Date.now() - recStart
+      if (elapsed >= LAPSE_LIMIT_MS) lapse.current?.abort('save')
+      if (elapsed >= 120e3 && recorder.current?.state === 'recording') recorder.current.stop()
+    }, 500)
     return () => clearInterval(id)
   }, [recStart])
 
@@ -908,7 +971,7 @@ function CameraModal({ c }: { c: Chat }) {
   const onShutter = () => {
     // Tapping again during the countdown cancels it; stopping a recording is always instant.
     if (count !== null) return stopCountdown()
-    if (!timer || recorder.current) return shoot.current()
+    if (!timer || recorder.current || lapse.current) return shoot.current()
     let left: number = timer
     setCount(left)
     countdown.current = setInterval(() => {
@@ -919,8 +982,45 @@ function CameraModal({ c }: { c: Chat }) {
     }, 1000)
   }
 
+  const toggleLapse = async () => {
+    if (lapse.current) {
+      setProcessing(true)
+      lapse.current.abort('save')
+      return
+    }
+    const v = video.current
+    if (!stream || !v?.videoWidth || v.readyState < 2) return toast('Waiting for the camera. Try again in a moment.')
+    const controller = new AbortController()
+    lapse.current = controller
+    setProcessing(true)
+    try {
+      const { recordTimeLapse } = await import('@/lib/timeLapse')
+      if (controller.signal.aborted) return
+      const result = await recordTimeLapse(v, mirrored, () => camfx.current, controller.signal, () => {
+        const began = Date.now()
+        setNow(began)
+        setRecStart(began)
+        setProcessing(false)
+      })
+      if (result && lapse.current === controller) {
+        setShot({ ...result, url: URL.createObjectURL(result.file) })
+      }
+    } catch {
+      if (lapse.current === controller) toast('Time-lapse unavailable. Try regular video on this device.', 'error')
+    } finally {
+      if (lapse.current === controller) {
+        lapse.current = null
+        setRecStart(null)
+        setProcessing(false)
+      }
+    }
+  }
+
   const toggleRecord = () => {
-    if (recorder.current) return recorder.current.stop()
+    if (recorder.current) {
+      if (recorder.current.state === 'recording') recorder.current.stop()
+      return
+    }
     if (!stream) return
     const mime = pickVideoMime()
     // Record the canvas (effects included) when the browser can; otherwise the plain camera.
@@ -943,13 +1043,15 @@ function CameraModal({ c }: { c: Chat }) {
     }
     r.start(500)
     recorder.current = r
+    setNow(began)
     setRecStart(began)
   }
-  shoot.current = mode === 'photo' ? takePhoto : toggleRecord
+  shoot.current = mode === 'photo' ? takePhoto : mode === 'lapse' ? toggleLapse : toggleRecord
+  const busy = !!recStart || count !== null || processing
 
   return (
     <div className="modal camera-modal" role="dialog" aria-modal="true">
-      <div className="cam-stage">
+      <div className={mode === 'lapse' ? 'cam-stage lapse' : 'cam-stage'} style={mode === 'lapse' && frameRatio ? { aspectRatio: frameRatio, height: 'auto' } : undefined}>
         {err ? (
           <p className="cam-err">{err}</p>
         ) : shot ? (
@@ -962,19 +1064,25 @@ function CameraModal({ c }: { c: Chat }) {
           // Keyed so React never reuses this element for the preview: a leftover
           // srcObject (the live camera) would override the recording's src.
           <>
-            <video key="live" ref={video} autoPlay playsInline muted className={`cam-view ${mirrored ? 'mirror' : ''}`} />
+            <video key="live" ref={video} autoPlay playsInline muted
+              className={`cam-view ${mode === 'lapse' ? 'fit' : ''} ${mirrored ? 'mirror' : ''}`} />
             {fxOn && <canvas key="fx" ref={canvas} className="cam-view cam-fx" />}
           </>
         )}
         <button className="icon-btn cam-close" onClick={closeModal} aria-label="Close camera">
           <Ic name="x" />
         </button>
-        {dim && !recStart && count === null && (
+        {dim && !shot && mode !== 'lapse' && !recStart && count === null && (
           <span className="cam-tip" role="status">
             It’s a bit dark. More light makes the video smoother.
           </span>
         )}
-        {recStart && <span className="cam-rec">● {fmtDur((now - recStart) / 1000)}</span>}
+        {!shot && mode === 'lapse' && !recStart && count === null && (
+          <span className="cam-tip">{processing ? 'Preparing…' : '8× · Silent · Up to 8 min'}</span>
+        )}
+        {recStart && <span className="cam-rec">● {fmtDur((now - recStart) / 1000)}
+          {mode === 'lapse' && (processing ? ' · Saving…' : ` → ${fmtDur((now - recStart) / (1000 * LAPSE_SPEED))} at 8×`)}
+        </span>}
         {count !== null && (
           <button className="cam-count" aria-label={`Taking in ${count} seconds. Tap to cancel.`} aria-live="assertive" onClick={stopCountdown}>
             <span key={count}>{count}</span>
@@ -1000,21 +1108,25 @@ function CameraModal({ c }: { c: Chat }) {
           </>
         ) : (
           <>
-            <div className="seg cam-mode">
-              <button className={mode === 'photo' ? 'on' : ''} disabled={!!recStart || count !== null} onClick={() => setMode('photo')}>
+            <div className="seg cam-mode" role="group" aria-label="Camera mode">
+              <button className={mode === 'photo' ? 'on' : ''} aria-pressed={mode === 'photo'} disabled={busy} onClick={() => setMode('photo')}>
                 Photo
               </button>
-              <button className={mode === 'video' ? 'on' : ''} disabled={!!recStart || count !== null} onClick={() => setMode('video')}>
+              <button className={mode === 'video' ? 'on' : ''} aria-pressed={mode === 'video'} disabled={busy} onClick={() => setMode('video')}>
                 Video
+              </button>
+              <button className={mode === 'lapse' ? 'on' : ''} aria-pressed={mode === 'lapse'} disabled={busy}
+                onClick={() => setMode('lapse')} data-agent="camera-time-lapse">
+                Time-lapse
               </button>
             </div>
             <button
               className={`cam-shutter ${mode} ${recStart ? 'recording' : ''} ${count !== null ? 'counting' : ''}`}
               aria-label={
-                count !== null ? 'Cancel timer' : mode === 'photo' ? 'Take photo' : recStart ? 'Stop recording' : 'Start recording'
+                count !== null ? 'Cancel timer' : mode === 'photo' ? 'Take photo' : recStart ? 'Stop recording' : mode === 'lapse' ? 'Start time-lapse' : 'Start recording'
               }
               data-agent="camera-shutter"
-              disabled={!stream}
+              disabled={!stream || processing}
               onClick={onShutter}
             />
             <button
@@ -1022,7 +1134,7 @@ function CameraModal({ c }: { c: Chat }) {
               title="Self-timer"
               aria-label={timer ? `Self-timer: ${timer} seconds. Tap to change.` : 'Self-timer: off. Tap to change.'}
               data-agent="camera-timer"
-              disabled={!!recStart || count !== null}
+              disabled={busy}
               onClick={nextTimer}
             >
               <Ic name="timer" />
@@ -1034,13 +1146,13 @@ function CameraModal({ c }: { c: Chat }) {
               aria-label="Effects"
               aria-pressed={fxOn}
               data-agent="camera-effects"
-              disabled={!!recStart || count !== null}
+              disabled={busy}
               onClick={toggleFx}
             >
               <span aria-hidden="true">✨</span>
               <b>{fxOn ? 'On' : 'Off'}</b>
             </button>
-            <button className="icon-btn cam-flip" title="Switch camera" disabled={cams < 2 || !!recStart || count !== null} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>
+            <button className="icon-btn cam-flip" title="Switch camera" disabled={cams < 2 || busy} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>
               ⟲
             </button>
           </>

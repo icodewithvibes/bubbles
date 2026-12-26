@@ -1,7 +1,7 @@
 // Find a message in this chat, or jump anywhere in its history.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import { fmtClock } from '@/kit/util.js'
+import { fmtClock, ms } from '@/kit/util.js'
 import { nameOf } from '@/lib/select'
 import { cachedIndex, searchEntries, syncIndex, timeline, type Entry } from '@/lib/searchIndex'
 import type { Chat } from '@/lib/types'
@@ -37,12 +37,10 @@ export function SearchPanel({ c }: { c: Chat }) {
   useEffect(() => {
     if (useStore.getState().searchMode === 'search') input.current?.focus()
     let alive = true
-    // Show whatever is already indexed instantly, then bring it up to date.
-    void cachedIndex(c.id).then((d) => alive && d && setEntries(d.entries))
-    void syncIndex(c.id, (count, done) => {
+    void syncIndex(c.id, (batch) => {
       if (!alive) return
-      setIndexing({ count, done })
-      void cachedIndex(c.id).then((d) => alive && d && setEntries(d.entries))
+      setIndexing({ count: batch.length, done: false })
+      setEntries(batch)
     })
       .then((d) => {
         if (!alive) return
@@ -56,7 +54,7 @@ export function SearchPanel({ c }: { c: Chat }) {
   }, [c.id])
 
   const results = useMemo(() => (entries && q.trim() ? searchEntries(entries, q) : null), [entries, q])
-  const months = useMemo(() => (entries ? timeline(entries) : []), [entries])
+  const months = useMemo(() => (entries && mode === 'time' ? timeline(entries) : []), [entries, mode])
   const first = entries?.[0]?.t
   const close = () => set({ searchOpen: false })
   const go = (t: number, id?: string) => void jumpTo(t, id)
@@ -226,31 +224,54 @@ export function SearchPanel({ c }: { c: Chat }) {
 // In-chat shortcuts: a "Go back in time" pill when you scroll up, and a month
 // scrubber on the right edge (like scrolling dates in Photos).
 // ============================================================================
+// Both inputs are chronological. Reuse the current month's bounds instead
+// of building full week buckets just to display a few month labels.
+function monthStarts<T>(items: T[], timestamp: (item: T) => number) {
+  const starts: number[] = []
+  let start = 0
+  let end = 0
+  for (const item of items) {
+    const t = timestamp(item)
+    if (!t || (t >= start && t < end)) continue
+    const d = new Date(t)
+    start = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+    end = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()
+    starts.push(start)
+  }
+  return starts
+}
+
 export function TimeTravelOverlay({ c, show }: { c: Chat; show: boolean }) {
   const [months, setMonths] = useState<{ key: string; label: string; start: number }[]>([])
   const open = useStore((s) => s.searchOpen)
+  // Scrolling should never trigger a full history download. Use the messages
+  // already here and any previously indexed months. SearchPanel owns syncing.
+  const visible = useStore((s) => show && !open ? s.msgs : null)
+  const indexed = useRef<number[] | null>(null)
   useEffect(() => {
-    if (!show) return
+    if (open) indexed.current = null
+    if (!visible) return
     let alive = true
-    const apply = (entries: Entry[]) => {
-      if (!alive) return
-      const now = new Date()
-      setMonths(
-        timeline(entries)
-          .reverse()
-          .map((m) => {
-            const d = new Date(m.start)
-            const sameYear = d.getFullYear() === now.getFullYear()
-            return { key: m.key, start: m.start, label: d.toLocaleDateString([], { month: 'short', year: sameYear ? undefined : '2-digit' }) }
-          }),
-      )
+    const current = monthStarts(visible, m => ms(m.createdAt))
+    const apply = (starts: number[]) => {
+      const dates = new Set([...starts, ...current])
+      const year = new Date().getFullYear()
+      setMonths([...dates].sort((a, b) => a - b).map(start => {
+        const d = new Date(start)
+        const label = d.toLocaleDateString([], { month: 'short', year: d.getFullYear() === year ? undefined : '2-digit' })
+        return { key: String(start), start, label }
+      }))
     }
-    void cachedIndex(c.id).then((d) => d && apply(d.entries))
-    void syncIndex(c.id).then((d) => apply(d.entries)).catch(() => {})
-    return () => {
-      alive = false
+    apply(indexed.current ?? [])
+    if (!indexed.current) {
+      void cachedIndex(c.id).then(doc => {
+        if (!alive) return
+        indexed.current = doc ? monthStarts(doc.entries, e => e.t) : []
+        if (indexed.current.length) apply(indexed.current)
+      }).catch(() => {})
     }
-  }, [c.id, show])
+    return () => { alive = false }
+  }, [c.id, visible, open])
 
   if (!show || open) return null
   return (

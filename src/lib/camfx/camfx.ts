@@ -187,7 +187,8 @@ export class CamFx {
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, W, H)
-    const scale = Math.max(W / v.videoWidth, H / v.videoHeight)
+    const fit = v.classList.contains('fit') ? Math.min : Math.max
+    const scale = fit(W / v.videoWidth, H / v.videoHeight)
     const vw = v.videoWidth * scale
     const vh = v.videoHeight * scale
     ctx.save()
@@ -197,7 +198,7 @@ export class CamFx {
   }
 
   /** Camera + effects into `ctx` at w×h (the whole camera frame, mirrored like the preview). */
-  private compose(ctx: CanvasRenderingContext2D, w: number, h: number, now: number) {
+  compose(ctx: CanvasRenderingContext2D, w: number, h: number, now: number) {
     ctx.save()
     if (this.mirrored()) {
       ctx.translate(w, 0)

@@ -30,6 +30,22 @@
 }
 .video-cover small { position: absolute; right: 10px; bottom: 8px; color: #fff; font-size: 12px; text-shadow: 0 1px 3px #000; }
 
+/* One tap to skim, a second for 8×, a third to reset. */
+.lapse-btn {
+  position: absolute; z-index: 1; top: 9px; left: 9px; display: inline-flex; gap: 5px; align-items: center;
+  justify-content: center; min-height: 32px; min-width: 46px; padding: 5px 10px; border-radius: 20px;
+  background: rgb(9 15 24 / 82%); color: #fff; box-shadow: inset 0 0 0 1px #ffffff38;
+  font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1;
+}
+.lapse-btn:hover { background: #202936; }
+.lapse-btn[aria-pressed=true] { background: #f2f7ff; color: #11213a; }
+.lapse-btn:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.media-frame:has(.lapse-btn) { container-type: inline-size; }
+@container (max-width: 240px) {
+  .lapse-btn { top: 5px; left: 5px; min-height: 28px; padding: 4px 8px; font-size: 11px; }
+  .video-play { width: 40px; height: 40px; font-size: 16px; }
+}
+
 /* ---------- Voice ---------- */
 .audio-bubble { min-width: 240px; padding: 8px 12px; }
 .audio-row { display: flex; align-items: center; gap: 8px; }
@@ -131,7 +147,14 @@
 .cam-rec { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(255, 59, 48, .85); padding: 3px 10px; border-radius: 10px; font-variant-numeric: tabular-nums; font-size: 14px; }
 .cam-controls { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 14px; background: #0c0c0e; color: #fff; }
 .cam-controls .btn { min-width: 120px; }
-.cam-mode { width: 150px; }
+.cam-mode { width: 256px; max-width: 100%; }
+.cam-mode button { white-space: nowrap; }
+.cam-mode button:last-child { flex: 1.45; }
+.cam-mode [data-agent=camera-time-lapse].on { color: #ffc573; background: #352a20; }
+.cam-shutter.lapse { background: #ffb54b; }
+.cam-stage:has(.cam-view.fit) .cam-tip { width: max-content; }
+.cam-stage.lapse { width: 100%; min-width: 0; max-height: calc(100dvh - 154px); }
+.cam-rec { white-space: nowrap; }
 .cam-shutter {
   width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: #fff; box-shadow: inset 0 0 0 3px #0c0c0e;
   transition: transform .12s, border-radius .2s, background .2s;
@@ -173,6 +196,24 @@
 .cam-close, .cam-rec { z-index: 3; }
 @media (max-width: 640px) {
   .cam-stage { height: min(calc((100vw - 24px) * 4 / 3), calc(100dvh - 16px - 96px)); }
-  .cam-controls { gap: 14px; }
+  .cam-controls { gap: 8px; padding: 10px 6px; }
+  .cam-controls:has(.cam-mode) {
+    display: grid; grid-template-columns: 1fr 64px 1fr; grid-template-rows: auto 64px;
+    align-items: center; justify-items: center; column-gap: 0;
+  }
+  .cam-controls .cam-mode { grid-column: 1 / -1; grid-row: 1; }
+  .cam-controls .cam-shutter { grid-column: 2; grid-row: 2; }
+  .cam-controls [data-agent=camera-timer] { grid-column: 1; grid-row: 2; }
+  .cam-controls [data-agent=camera-effects] { grid-column: 3; grid-row: 2; justify-self: start; margin-left: 3px; }
+  .cam-controls .cam-flip { grid-column: 3; grid-row: 2; justify-self: end; }
+  .cam-controls .cam-flip:disabled { visibility: hidden; }
+  .cam-controls:has(.cam-flip:disabled) [data-agent=camera-effects] { justify-self: center; margin: 0; }
+  .cam-controls .cam-mode button { padding-inline: 6px; }
+  .cam-controls .cam-flip { width: 36px; }
+  .cam-controls .cam-timer { padding: 0 6px; }
+  .clip-scrub { min-width: 0; }
   .cam-controls .btn { min-width: 0; flex: 1; }
+}
+@media (max-width: 359px) {
+  .cam-controls:has(.cam-flip:enabled) [data-agent=camera-effects] b { display: none; }
 }
